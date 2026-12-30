@@ -1,0 +1,105 @@
+.online {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.online header {
+  height: auto;
+  min-height: 65px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+}
+.online header select {
+  width: auto;
+  max-width: 220px;
+}
+.online .toolbar {
+  flex-wrap: wrap;
+  padding: 16px 0;
+}
+.online .tools {
+  flex-wrap: wrap;
+}
+.online .tools input,
+.online .tools select {
+  width: 175px;
+  font-size: 12px;
+}
+.online .panel {
+  --w: 270px;
+  min-height: 200px;
+}
+.online .panel.compact {
+  --w: 190px;
+}
+.online .overloaded {
+  outline: 2px solid #dc4256;
+  background: #fff0f0;
+}
+.online .sectiongap {
+  margin-top: 20px;
+}
+.online .blockbutton {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.online .checkrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.online .checkrow input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.online .adminform {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 18px 0;
+}
+.online .adminform p {
+  grid-column: 1/-1;
+  font-size: 12px;
+}
+.online .tabs {
+  margin-bottom: 15px;
+}
+.online .timeline {
+  margin-bottom: 20px;
+}
+.authbox h1,
+.authbox h2 {
+  margin-bottom: 18px;
+}
+.authbox p {
+  margin-bottom: 16px;
+}
+@media (max-width: 620px) {
+  .online .adminform {
+    grid-template-columns: 1fr;
+  }
+  .online header {
+    gap: 8px;
+  }
+  .online header .nav {
+    height: auto;
+  }
+  .online .tools input,
+  .online .tools select {
+    width: 140px;
+  }
+  .online .panel {
+    --w: 90%;
+  }
+  .online .tools {
+    width: 100%;
+  }
+}
+dialog {
+  margin: auto;
+}

@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@source "./frontend";
+@source "./app.jsx";
+@theme {
+  --color-kanvia: #624ae3;
+}
+@layer components {
+  .authbox {
+    @apply bg-white rounded-2xl shadow-xl p-8 w-full max-w-md;
+  }
+  .notice {
+    @apply rounded-lg border border-slate-200 bg-slate-50 p-3 my-2;
+  }
+  .saving {
+    @apply fixed bottom-4 left-4 rounded-lg bg-indigo-700 px-4 py-2 text-white z-50;
+  }
+  .authscreen {
+    @apply min-h-screen flex items-center justify-center p-4 bg-slate-100;
+  }
+}

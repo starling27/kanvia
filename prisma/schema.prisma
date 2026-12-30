@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DOCUMENTATION
+  SERVICE
+}
+
+model User {
+  id           String       @id @default(uuid())
+  username     String       @unique
+  name         String
+  role         Role
+  passwordHash String?
+  active       Boolean      @default(true)
+  mustChangePassword Boolean @default(false)
+  personId     String?      @unique
+  person       Person?      @relation(fields: [personId], references: [id])
+  sessions     Session[]
+  apiTokens    ApiToken[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model ApiToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+}
+
+model Person {
+  id            String         @id @default(uuid())
+  name          String
+  color         Int            @default(0)
+  weeklyHours   Decimal?       @db.Decimal(9, 2)
+  archivedAt    DateTime?
+  user          User?
+  assignments   Assignment[]
+  specialities  Speciality[]
+}
+
+model Client {
+  id           String         @id @default(uuid())
+  name         String
+  color        Int            @default(0)
+  cards        CardClient[]
+  specialities Speciality[]
+}
+
+model Speciality {
+  personId String
+  clientId String
+  person   Person @relation(fields: [personId], references: [id])
+  client   Client @relation(fields: [clientId], references: [id])
+  @@id([personId, clientId])
+}
+
+model Board {
+  id         String    @id @default(uuid())
+  name       String
+  archivedAt DateTime?
+  columns    Column[]
+  lanes      Lane[]
+  cards      Card[]
+}
+
+model Column {
+  id         String    @id @default(uuid())
+  boardId    String
+  board      Board     @relation(fields: [boardId], references: [id])
+  name       String
+  color      Int       @default(0)
+  position   Int
+  wipLimit   Int?
+  archivedAt DateTime?
+  cards      Card[]
+  alerts     Alert[]
+  @@unique([boardId, id])
+}
+
+model Lane {
+  id         String    @id @default(uuid())
+  boardId    String
+  board      Board     @relation(fields: [boardId], references: [id])
+  name       String
+  color      Int       @default(0)
+  position   Int
+  archivedAt DateTime?
+  cards      Card[]
+  @@unique([boardId, id])
+}
+
+model Card {
+  id          String       @id @default(uuid())
+  boardId     String
+  board       Board        @relation(fields: [boardId], references: [id])
+  columnId    String
+  column      Column       @relation(fields: [columnId], references: [id])
+  laneId      String
+  lane        Lane         @relation(fields: [laneId], references: [id])
+  name        String
+  description String       @default("")
+  totalHours  Decimal?     @db.Decimal(9, 2)
+  position    Int          @default(0)
+  version     Int          @default(0)
+  createdAt   DateTime     @default(now())
+  archivedAt  DateTime?
+  assignments Assignment[]
+  clients     CardClient[]
+  events      CardEvent[]
+}
+
+model CardClient {
+  cardId   String
+  clientId String
+  card     Card   @relation(fields: [cardId], references: [id])
+  client   Client @relation(fields: [clientId], references: [id])
+  @@id([cardId, clientId])
+}
+
+model Assignment {
+  id       String   @id @default(uuid())
+  cardId   String
+  card     Card     @relation(fields: [cardId], references: [id])
+  personId String
+  person   Person   @relation(fields: [personId], references: [id])
+  hours    Decimal? @db.Decimal(9, 2)
+  dueDate  DateTime? @db.Date
+  completedAt DateTime?
+  completedBy String?
+  @@unique([cardId, personId])
+}
+
+model CardEvent {
+  sequence Int @unique @default(autoincrement())
+  id        String   @id @default(uuid())
+  cardId    String
+  card      Card     @relation(fields: [cardId], references: [id])
+  actorId   String?
+  type      String
+  data      Json
+  createdAt DateTime @default(now())
+  @@index([cardId, createdAt])
+}
+
+model Alert {
+  id         String    @id @default(uuid())
+  columnId   String
+  column     Column    @relation(fields: [columnId], references: [id])
+  startedAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  count      Int
+  limit      Int
+}
+model Installation {
+  id String @id @default("main")
+  importedAt DateTime?
+}
+model AiBudget {
+  id String @id @default("main")
+  enabled Boolean @default(false)
+  provider String @default("openai")
+  model String @default("")
+  remainingCalls Int @default(0)
+  maxOutputTokens Int @default(600)
+}
+
+model ImportRecord {
+  boardId String @id
+  data Json
+}
+

@@ -1,0 +1,78 @@
+# Kanvia 2
+
+Kanvia evoluciona la base React de la versión 1.2 a una aplicación con Express, Prisma y PostgreSQL. Las tarjetas, sus formularios, arrastre, cálculos de reparto, línea de tiempo y flujo acumulado reutilizan los módulos originales.
+
+## Ejecutar en este equipo
+
+La instalación local está preparada con PostgreSQL en Docker. Desde esta carpeta ejecuta:
+
+1. `docker compose up -d --build --wait`.
+2. Abre http://localhost:3000.
+3. Ingresa con el usuario `jefferson`. La contraseña temporal local está en `.secrets/initial-password.txt`. Al primer acceso debes cambiarla.
+4. Crea responsables y clientes. En Administración puedes crear cuentas de Documentación y vincularlas a un responsable.
+
+Las claves, .env y .secrets están excluidos de Git y del paquete ZIP. Automatización recibe su token desde Administración, donde puedes emitirlo, reemplazarlo o revocarlo. El secreto se muestra una sola vez.
+
+## Nueva instalación
+
+Requiere Node.js 24 o Docker y Compose. Copia .env.example a .env y sustituye la contraseña de PostgreSQL por un secreto aleatorio. Mantén el mismo valor codificado para la conexión DATABASE_URL. Ejecuta `npm ci`, `npm run db:generate`, `npm run build` y `npm run db:migrate` si trabajas sin el contenedor de aplicación.
+
+Para activar a Jefferson, define KANVIA_ADMIN_PASSWORD_FILE con la ruta de un archivo de contraseña y ejecuta `npm run admin:initialize`. La migración crea las identidades sin contraseñas. El comando de inicialización funciona una sola vez. `npm run admin:recover` restablece la contraseña con el mismo mecanismo e invalida las sesiones de Jefferson.
+
+En Render, configura INITIAL_ADMIN_PASSWORD como secreto inicial. Se utiliza solamente cuando la cuenta todavía no tiene contraseña. Retíralo después de activar la cuenta. Las actualizaciones conservan las cuentas y credenciales existentes.
+
+## Roles
+
+- Administrador puede crear y configurar tableros, columnas, carriles, responsables, clientes y cuentas. También edita, documenta, archiva y restaura tarjetas.
+- Documentación consulta todos los tableros. Solo añade notas y cambia la etapa de las tarjetas actualmente asignadas a su persona vinculada.
+- Servicio consulta, crea y edita tarjetas, incluidas las asignaciones, clientes y horas. Puede moverlas y añadir notas. La gestión de cuentas, tokens, catálogos, configuración y archivo queda protegida por el servidor.
+
+Los porcentajes usan las horas totales de la tarjeta. Las fechas pertenecen a la etapa actual y quedan vacías después de un cambio de columna. Las tarjetas sin responsables están permitidas en cualquier columna. El historial conserva las asignaciones anteriores, el autor y los cambios.
+
+## Concurrencia y archivo
+
+Cada edición o movimiento incluye la versión conocida de la tarjeta. Una versión obsoleta recibe HTTP 409 y conserva el borrador abierto en la interfaz. Los cambios aceptados registran el evento en la misma transacción. Las notas se añaden independientemente.
+
+El WIP cuenta las tarjetas activas de todos los carriles sin depender de filtros. La sobrecarga permite trabajar, resalta el encabezado y mantiene una alerta activa por columna. El panel de alertas está reservado a administración. Archivar y restaurar conserva la historia y recalcula la carga. Para retirar una columna o un tablero, traslada o archiva primero sus tarjetas activas.
+
+## Importar Kanvia 1.x
+
+Administración permite elegir un JSON y revisar sus cantidades antes de confirmar. El servidor valida el formato y requiere una instalación limpia con las dos cuentas iniciales. La importación es transaccional, conserva IDs, fechas e historial y se habilita una sola vez. Los responsables importados no crean cuentas. Si hay varias copias, consolida una única copia de referencia antes de importar.
+
+## Asistencia dentro de la tarjeta
+
+Configura OPENAI_API_KEY o GOOGLE_GENERATIVE_AI_API_KEY únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
+
+Después de verificar cuota gratuita o créditos disponibles, habilita un cupo conservador. El SDK de Vercel ejecuta la herramienta de lectura de carga y afinidad y genera una explicación. Cada análisis reserva una ejecución de forma atómica, admite hasta dos pasos y no reintenta automáticamente. Una ejecución puede contener dos solicitudes al modelo. El límite local de ejecuciones no equivale a un límite de facturación del proveedor. Verifica los créditos en su consola.
+
+Sin cuota o clave disponible se muestra la carga calculada y el motivo de la pausa. Un fallo del proveedor no afecta al tablero. El administrador confirma siempre la asignación, sus horas y la fecha. Kanvia no envía cambios automáticos.
+
+## Pruebas
+
+`npm test` compila la interfaz, ejecuta las pruebas de API y las de navegador. PostgreSQL debe estar disponible. La prueba de navegador crea un esquema PostgreSQL aislado, aplica las migraciones, importa 14 tarjetas de ejemplo y elimina el esquema al finalizar. Simula el proveedor de IA para comprobar la herramienta sin gastar créditos.
+
+`node tests/backup.cjs` verifica una copia binaria y su restauración en otra base temporal en el PostgreSQL de Docker. Requiere el ejecutable docker disponible.
+
+## Despliegue
+
+Dockerfile construye una imagen con frontend y API. compose.yaml levanta aplicación y PostgreSQL con almacenamiento persistente. La base está publicada solo en localhost:54329 y la aplicación en localhost:3000.
+
+render.yaml sirve como plantilla para Render gratuito. Crea PostgreSQL en Neon y configura DATABASE_URL con SSL, APP_ORIGIN con la URL HTTPS pública, TRUST_PROXY=1 e INITIAL_ADMIN_PASSWORD como secreto de primera instalación. Las claves de IA son opcionales. Render construye el Dockerfile y aplica migraciones al arrancar. Los proveedores gratuitos tienen cuotas y pueden suspenderse por inactividad o consumo. No se ha publicado una instancia en tus cuentas de nube.
+
+## Respaldo y restauración
+
+Desde esta carpeta, `npm run backup -- C:/ruta-externa/kanvia.dump` crea una copia binaria sin sobrescribir un archivo existente. Guarda la copia fuera del servidor y otra antes de actualizar una instalación con datos.
+
+Para restaurar, detén la aplicación y prepara PostgreSQL vacío. Ejecuta pg_restore con --exit-on-error, --single-transaction y --no-owner sobre la base de destino. Configura DATABASE_URL y aplica las migraciones pendientes. Ejecuta `npm run restore:revoke` antes de admitir tráfico para invalidar cookies y tokens restaurados. Verifica cuentas, tarjetas y eventos. Replica los secretos de configuración por separado.
+
+El comando de respaldo puede programarse con cron o con el programador de tareas al ampliar el piloto.
+
+## Organización
+
+- frontend/online.jsx conecta la interfaz React con la API. app.jsx, drag.js y analytics.jsx conservan componentes y comportamiento de la base original.
+- allocation.js e history.js contienen cálculos compartidos de reparto y tiempo.
+- backend/application/cards.js implementa los casos de uso de tarjetas y las transacciones.
+- backend/auth.js y server.js gestionan autenticación, HTTP y errores.
+- backend/admin.js, import.js, snapshot.js y recommend.js proporcionan administración, importación, consultas y asistencia.
+- prisma/ contiene esquema y migraciones versionadas.
+- docs/API.md documenta los contratos para clientes HTTP y el futuro MCP.

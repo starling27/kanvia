@@ -1,0 +1,334 @@
+require('fs').mkdirSync('work', {recursive:true});
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const argon2 = require("argon2");
+const { randomUUID } = require("crypto");
+require("dotenv").config();
+const { execFileSync } = require("child_process");
+const schema = "e2e_" + randomUUID().replaceAll("-", "");
+const baseUrl = process.env.DATABASE_URL;
+const testUrl = new URL(baseUrl);
+testUrl.searchParams.set("schema", schema);
+process.env.DATABASE_URL = testUrl.toString();
+execFileSync(
+  process.execPath,
+  [require.resolve("prisma/build/index.js"), "migrate", "deploy"],
+  { env: process.env, stdio: "pipe" },
+);
+const { app, prisma } = require("../backend/server");
+async function main() {
+  const suffix = randomUUID(),
+    username = "jefferson";
+  const user = await prisma.user.update({
+    where: { id: "initial-admin" },
+    data: {
+      active: true,
+      mustChangePassword: false,
+      passwordHash: await argon2.hash("prueba-larga-segura"),
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  process.env.APP_ORIGIN = origin;
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await page.goto(origin);
+    await page.getByLabel("Usuario", { exact: true }).fill(username);
+    await page
+      .getByLabel("Contraseña", { exact: true })
+      .fill("prueba-larga-segura");
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith("/api/snapshot") && r.status() === 200,
+      ),
+      page.getByRole("button", { name: "Ingresar", exact: true }).click(),
+    ]);
+    const legacy = require("../dist/model-server.cjs").initialData();
+    const imported = await page.evaluate(async (data) => {
+      const r = await fetch("/api/admin/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      return { status: r.status, data: await r.json() };
+    }, legacy);
+    assert.equal(imported.status, 201, JSON.stringify(imported.data));
+    assert.equal(imported.data.cards, 14);
+    const duplicate = await page.evaluate(
+      async (data) =>
+        (
+          await fetch("/api/admin/import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          })
+        ).status,
+      legacy,
+    );
+    assert.equal(duplicate, 409);
+    await page.reload();
+    await page.getByRole("button", { name: "Tablero", exact: true }).click();
+    await page
+      .getByLabel("Nombre del tablero", { exact: true })
+      .fill("Piloto " + suffix);
+    await page
+      .getByRole("button", { name: "Crear tablero", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Piloto " + suffix, exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: "Tarjeta", exact: true }).click();
+    await page
+      .getByLabel("Nombre de la tarjeta", { exact: true })
+      .fill("Integración verificada");
+    await page.getByLabel("Complejidad (horas)", { exact: true }).fill("100");
+    await page
+      .getByRole("button", { name: "Crear tarjeta", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Integración verificada", exact: true })
+      .waitFor();
+    await page
+      .getByRole("heading", { name: "Integración verificada", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Recomendar responsable", exact: true })
+      .click();
+    await page.getByText("Asistencia IA pausada.", { exact: false }).waitFor();
+    await page
+      .getByRole("button", { name: "Cerrar", exact: true })
+      .last()
+      .click();
+    await page.screenshot({ path: "work/online-board.png" });
+    await page
+      .getByRole("button", { name: "Administración", exact: true })
+      .click();
+    await page.getByRole("heading", { name: "Cuentas", exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: "Cerrar", exact: true })
+      .last()
+      .click();
+    const snapshots = await page.evaluate(() =>
+      fetch("/api/snapshot").then((r) => r.json()),
+    );
+    const b = snapshots.boards.find((b) => b.name === "Piloto " + suffix),
+      card = b.allCards[0];
+    const call = (path, method, body) =>
+      page.evaluate(
+        async ({ path, method, body }) => {
+          const r = await fetch("/api" + path, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          return {
+            status: r.status,
+            body: r.status === 204 ? null : await r.json(),
+          };
+        },
+        { path, method, body },
+      );
+    const person = (
+      await call("/people", "POST", { name: "Persona " + suffix, color: 0 })
+    ).body;
+    await prisma.person.update({
+      where: { id: person.id },
+      data: { weeklyHours: 40 },
+    });
+    await prisma.aiBudget.update({
+      where: { id: "main" },
+      data: {
+        enabled: true,
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        remainingCalls: 1,
+      },
+    });
+    const originalFetch = global.fetch;
+    const originalKey = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = "test-only";
+    let modelCalls = 0;
+    global.fetch = async (url, options) => {
+      if (!String(url).startsWith("https://api.openai.com/"))
+        return originalFetch(url, options);
+      modelCalls++;
+      const message =
+        modelCalls === 1
+          ? {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "tool1",
+                  type: "function",
+                  function: { name: "consultarCarga", arguments: "{}" },
+                },
+              ],
+            }
+          : {
+              role: "assistant",
+              content:
+                "Candidato recomendado por capacidad semanal registrada. El administrador confirma.",
+            };
+      return new Response(
+        JSON.stringify({
+          id: "mock",
+          object: "chat.completion",
+          created: 1,
+          model: "gpt-4.1-mini",
+          choices: [
+            {
+              index: 0,
+              message,
+              finish_reason: modelCalls === 1 ? "tool_calls" : "stop",
+            },
+          ],
+          usage: { prompt_tokens: 20, completion_tokens: 20, total_tokens: 40 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+    try {
+      const ai = await call("/cards/" + card.id + "/recommend", "POST", {});
+      assert.equal(ai.status, 200, JSON.stringify(ai.body));
+      assert.equal(ai.body.aiUsed, true);
+      assert.equal(modelCalls, 2);
+      assert.equal(
+        (await prisma.aiBudget.findUnique({ where: { id: "main" } }))
+          .remainingCalls,
+        0,
+      );
+    } finally {
+      global.fetch = originalFetch;
+      if (originalKey) process.env.OPENAI_API_KEY = originalKey;
+      else delete process.env.OPENAI_API_KEY;
+    }
+    const tokenResult = await call("/admin/service-token", "POST", {});
+    assert.equal(tokenResult.status, 201);
+    const serviceCheck = await page.evaluate(async (token) => {
+      const headers = { Authorization: "Bearer " + token };
+      return {
+        read: (await fetch("/api/snapshot", { headers })).status,
+        archive: (
+          await fetch("/api/cards/none/archive", {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: "{}",
+          })
+        ).status,
+        users: (await fetch("/api/admin/users", { headers })).status,
+      };
+    }, tokenResult.body.token);
+    assert.deepEqual(serviceCheck, { read: 200, archive: 403, users: 403 });
+    await call("/admin/service-token", "DELETE");
+    const revoked = await page.evaluate(
+      async (token) =>
+        (
+          await fetch("/api/snapshot", {
+            headers: { Authorization: "Bearer " + token },
+          })
+        ).status,
+      tokenResult.body.token,
+    );
+    assert.equal(revoked, 401);
+    const doc = await prisma.user.create({
+      data: {
+        username: "doc-" + suffix,
+        name: "Documentación",
+        role: "DOCUMENTATION",
+        personId: person.id,
+        passwordHash: await argon2.hash("prueba-larga-segura"),
+      },
+    });
+    const updated = await call("/boards/" + b.id + "/cards/" + card.id, "PUT", {
+      version: card.version,
+      name: card.name,
+      description: "Descripción original",
+      totalHours: 100,
+      columnId: card.columnId,
+      laneId: card.laneId,
+      assignments: [{ personId: person.id, hours: 100, dueDate: "2027-01-30" }],
+      clientIds: [],
+    });
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+    const archived=await call("/cards/"+card.id+"/archive","POST",{version:updated.body.version,archived:true});
+    assert.equal(archived.status,200,JSON.stringify(archived.body));
+    const restored=await call("/cards/"+card.id+"/archive","POST",{version:archived.body.version,archived:false});
+    assert.equal(restored.status,200,JSON.stringify(restored.body));
+    updated.body=restored.body;
+    const historyResponse=await page.evaluate(async id=>fetch("/api/cards/"+id+"/history").then(r=>r.json()),card.id);
+    assert.ok(historyResponse.some(e=>e.type==="ARCHIVED"));assert.ok(historyResponse.some(e=>e.type==="RESTORED"));
+    await page
+      .getByRole("button", { name: "Cerrar sesión", exact: true })
+      .click();
+    await page.getByLabel("Usuario", { exact: true }).fill(doc.username);
+    await page
+      .getByLabel("Contraseña", { exact: true })
+      .fill("prueba-larga-segura");
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith("/api/snapshot") && r.status() === 200,
+      ),
+      page.getByRole("button", { name: "Ingresar", exact: true }).click(),
+    ]);
+    await page.getByLabel("Tablero", { exact: true }).selectOption(b.id);
+    await page
+      .getByRole("heading", { name: "Integración verificada", exact: true })
+      .click();
+    await page
+      .getByLabel("Agregar nota", { exact: true })
+      .fill("Avance documentado");
+    await page
+      .getByRole("button", { name: "Guardar nota", exact: true })
+      .click();
+    const blocked = await call(
+      "/boards/" + b.id + "/cards/" + card.id,
+      "PUT",
+      {},
+    );
+    assert.equal(blocked.status, 403);
+    const moved = await call("/cards/" + card.id + "/move", "POST", {
+      columnId: b.columns[1].id,
+      version: updated.body.version,
+    });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    const state = await page.evaluate(() =>
+      fetch("/api/snapshot").then((r) => r.json()),
+    );
+    const current = state.boards.find((x) => x.id === b.id).allCards[0];
+    assert.equal(current.links[0].date, "");
+    assert.equal(current.notes.length, 1);
+    assert.equal(current.history.at(-1).actor, "Documentación");
+    assert.deepEqual(errors, []);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await page
+      .getByRole("heading", { name: "Integración verificada", exact: true })
+      .waitFor();
+    await page.screenshot({ path: "work/online-mobile.png" });
+    console.log(
+      "Frontend, PostgreSQL, alta, tarjeta sin responsable, asistencia deshabilitada, notas, permisos y fecha por etapa OK",
+    );
+  } catch (e) {
+    await page.screenshot({ path: "work/online-error.png" });
+    console.log(errors);
+    console.log(await page.locator("[role=alert]").allTextContents());
+    throw e;
+  } finally {
+    await browser.close();
+    await new Promise((r) => server.close(r));
+    await prisma.$executeRawUnsafe("DROP SCHEMA " + schema + " CASCADE");
+    await prisma.$disconnect();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
