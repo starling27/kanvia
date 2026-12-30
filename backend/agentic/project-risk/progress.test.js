@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { projectProgress } = require("./application/project-progress");
+const { projectProgress } = require("./progress");
 const now = new Date("2026-12-29T12:00:00Z");
 const col = (id, stageType) => ({ id, name: id, stageType });
 const event = (id, at, sequence = 1) => ({

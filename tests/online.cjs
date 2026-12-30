@@ -106,6 +106,9 @@ async function main() {
     await page
       .getByRole("button", { name: "Recomendar responsable", exact: true })
       .click();
+    await page
+      .getByRole("button", { name: "Explicar con IA", exact: true })
+      .click();
     await page.getByText("Asistencia IA pausada.", { exact: false }).waitFor();
     await page.getByRole("button",{name:"Editar tarjeta",exact:true}).click();
     await page.getByLabel("Nombre de la tarjeta",{exact:true}).waitFor();
@@ -205,24 +208,10 @@ async function main() {
       if (!String(url).startsWith("https://api.openai.com/"))
         return originalFetch(url, options);
       modelCalls++;
-      const message =
-        modelCalls === 1
-          ? {
-              role: "assistant",
-              content: null,
-              tool_calls: [
-                {
-                  id: "tool1",
-                  type: "function",
-                  function: { name: "consultarCarga", arguments: "{}" },
-                },
-              ],
-            }
-          : {
-              role: "assistant",
-              content:
-                "Candidato recomendado por capacidad semanal registrada. El administrador confirma.",
-            };
+      const message = {
+        role: "assistant",
+        content: "Candidato recomendado por capacidad semanal registrada. El administrador confirma.",
+      };
       return new Response(
         JSON.stringify({
           id: "mock",
@@ -233,7 +222,7 @@ async function main() {
             {
               index: 0,
               message,
-              finish_reason: modelCalls === 1 ? "tool_calls" : "stop",
+              finish_reason: "stop",
             },
           ],
           usage: { prompt_tokens: 20, completion_tokens: 20, total_tokens: 40 },
@@ -242,10 +231,12 @@ async function main() {
       );
     };
     try {
-      const ai = await call("/cards/" + card.id + "/recommend", "POST", {});
+      const ai = await call("/cards/" + card.id + "/recommend", "POST", {
+        explain: true,
+      });
       assert.equal(ai.status, 200, JSON.stringify(ai.body));
       assert.equal(ai.body.aiUsed, true);
-      assert.equal(modelCalls, 2);
+      assert.equal(modelCalls, 1);
       assert.equal(
         (await prisma.aiBudget.findUnique({ where: { id: "main" } }))
           .remainingCalls,
@@ -262,8 +253,8 @@ async function main() {
       const headers = { Authorization: "Bearer " + token };
       return {
         read: (await fetch("/api/snapshot", { headers })).status,
-        archive: (
-          await fetch("/api/cards/none/archive", {
+        people: (
+          await fetch("/api/people", {
             method: "POST",
             headers: { ...headers, "Content-Type": "application/json" },
             body: "{}",
@@ -272,7 +263,7 @@ async function main() {
         users: (await fetch("/api/admin/users", { headers })).status,
       };
     }, tokenResult.body.token);
-    assert.deepEqual(serviceCheck, { read: 200, archive: 403, users: 403 });
+    assert.deepEqual(serviceCheck, { read: 200, people: 403, users: 403 });
     await call("/admin/service-token", "DELETE");
     const revoked = await page.evaluate(
       async (token) =>

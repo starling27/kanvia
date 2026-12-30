@@ -9,14 +9,11 @@ const {
   lockColumns,
   error,
 } = require("./application/cards");
+const { adminOrService: admin } = require("./permissions");
 module.exports = (prisma) => {
   const router = express.Router();
   const run = (fn) => (req, res, next) =>
     Promise.resolve(fn(req, res)).catch(next);
-  const admin = (req, res, next) =>
-    req.user.role === "ADMIN"
-      ? next()
-      : res.status(403).json({ error: "Acceso reservado al administrador" });
   router.post(
     "/boards",
     admin,

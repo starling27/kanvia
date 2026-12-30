@@ -259,7 +259,7 @@ async function main() {
       if (calls === 2)
         assert.ok(
           input.messages.some((m) =>
-            String(m.content).includes("revisa el borrador"),
+            String(m.content).includes("Problemas detectados"),
           ),
         );
       return new Response(
@@ -276,7 +276,7 @@ async function main() {
                 content:
                   calls === 1
                     ? "Borrador de riesgo"
-                    : "Informe revisado: riesgo alto por bloqueo y compromiso pendiente.",
+                    : "Informe revisado. Riesgo: medio. Bloqueo y compromiso pendiente.",
               },
               finish_reason: "stop",
             },
@@ -289,12 +289,13 @@ async function main() {
     await page
       .getByRole("button", { name: "Analizar proyecto", exact: true })
       .click();
+    // Las reglas responden solas; el modelo solo al pedir la explicación.
+    await page.getByRole("heading", { name: "Riesgo medio" }).waitFor();
+    assert.equal(calls, 0);
     await page
-      .getByText(
-        "Informe revisado: riesgo alto por bloqueo y compromiso pendiente.",
-        { exact: true },
-      )
-      .waitFor();
+      .getByRole("button", { name: "Explicar con IA", exact: true })
+      .click();
+    await page.getByText("Informe revisado. Riesgo: medio. Bloqueo y compromiso pendiente.", { exact: true }).waitFor();
     assert.equal(calls, 2);
     assert.equal(
       (await prisma.aiBudget.findUnique({ where: { id: "main" } }))
@@ -322,6 +323,39 @@ async function main() {
       .last()
       .click();
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page
+      .getByRole("button", { name: "Patrones agénticos", exact: true })
+      .click();
+    const patterns = page.getByRole("dialog").last();
+    await patterns
+      .getByRole("button", { name: "Riesgo del proyecto", exact: true })
+      .click();
+    await patterns.getByLabel("Tablero secundario").selectOption(board.id);
+    await patterns.getByRole("heading", { name: "Riesgo medio" }).waitFor();
+    await page.screenshot({ path: "work/patterns-risk.png" });
+    await patterns
+      .getByRole("button", { name: "Asignación de responsable", exact: true })
+      .click();
+    const options = patterns
+      .getByLabel("Tarjeta sin responsable y con horas")
+      .locator("option");
+    if ((await options.count()) > 1) {
+      await patterns
+        .getByLabel("Tarjeta sin responsable y con horas")
+        .selectOption({ index: 1 });
+      await patterns
+        .getByRole("button", { name: "Recomendar responsable", exact: true })
+        .click();
+      await patterns
+        .getByRole("button", { name: "Elegir y revisar asignación" })
+        .first()
+        .waitFor();
+    } else console.log("Sin tarjetas sin responsable en este recorrido");
+    await page.screenshot({ path: "work/patterns-assignee.png" });
+    await patterns
+      .getByRole("button", { name: "Cerrar", exact: true })
+      .first()
+      .click();
     await page
       .getByRole("button", {
         name: "Actividad general: Actividad general · Daily del equipo",

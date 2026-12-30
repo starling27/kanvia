@@ -10,7 +10,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "admin:initialize": "node backend/initialize.js",
-    "test:api": "node --test backend/auth.test.js backend/cards.test.js backend/project-progress.test.js",
+    "test:api": "node --test \"backend/**/*.test.js\"",
     "build:online": "tailwindcss -i tailwind.css -o dist/tailwind.css --minify && node build-online.cjs",
     "backup": "node scripts/backup.cjs",
     "admin:recover": "node backend/recover.js",

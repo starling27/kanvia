@@ -22,13 +22,19 @@ POST /boards/BOARD/cards crea una tarjeta. PUT /boards/BOARD/cards/ID la edita.
 
 El cuerpo contiene name, description, totalHours (número o null), columnId, laneId, assignments y clientIds. El campo opcional jira admite un código de hasta 80 caracteres o null. Omitir jira al editar conserva su valor, mientras que enviar null o una cadena vacía lo limpia. Cada assignment contiene personId, hours (número o null) y dueDate (YYYY-MM-DD o null). Para editar, incluir version. No enviar campos adicionales.
 
-Las horas tienen hasta dos decimales. Su suma no supera totalHours. assignments puede estar vacío. Todos los IDs deben existir y la etapa y el carril deben pertenecer al tablero. El servicio puede usar estas dos rutas.
+Las horas tienen hasta dos decimales. Su suma no supera totalHours. assignments puede estar vacío. Todos los IDs deben existir y la etapa y el carril deben pertenecer al tablero. El servicio también puede usar estas dos rutas.
 
 POST /cards/ID/move recibe columnId y version; opcionalmente clearAssignees (booleano, false por defecto) y laneId. Al cambiar de columna, clearAssignees=true retira las asignaciones; false conserva personas y horas, reiniciando fechas y cumplimientos de la etapa. El historial conserva el estado anterior y registra el nuevo con su autor. Documentación puede tomar esta decisión solo sobre una tarjeta asignada. Solo ADMIN o SERVICE pueden cambiar de carril. Una versión obsoleta recibe 409 sin retirar responsables.
 POST /cards/ID/notes recibe text de hasta 10000 caracteres.
-POST /cards/ID/archive recibe archived (booleano) y version. Solo administración.
+POST /cards/ID/archive recibe archived (booleano) y version. Administración y cuenta de servicio.
 
 Una versión desactualizada recibe 409. Consultar de nuevo la tarjeta y dejar que el usuario decida si aplica el cambio. Un intento rechazado no genera eventos ni alertas.
+
+## Cuenta de servicio
+
+El token de servicio gestiona tableros y tarjetas. Además de crear, editar, mover y anotar tarjetas puede usar POST /boards, PUT /columns/ID/wip, GET /alerts, POST /cards/ID/archive, POST /admin/boards/ID/columns, POST /admin/boards/ID/lanes, PATCH /admin/structure/TYPE/ID y POST /admin/structure/TYPE/ID/archive (solo boards, columns y lanes), GET /admin/archive y POST /admin/assignments/ID/complete.
+
+Usuarios, clientes, responsables, token de servicio, IA, recomendación e importación siguen reservados a ADMIN.
 
 ## Administración
 
@@ -36,9 +42,9 @@ POST /boards recibe name, columns y lanes (nombres). Admite type (PRIMARY por de
 POST /people recibe name, color y opcionalmente weeklyHours.
 POST /clients recibe name y color.
 PUT /columns/ID/wip recibe wipLimit (entero positivo o null).
-GET /alerts devuelve el historial de alertas, solo para ADMIN.
+GET /alerts devuelve el historial de alertas, para ADMIN y la cuenta de servicio.
 
-Las siguientes rutas usan el prefijo /admin y requieren ADMIN.
+Las siguientes rutas usan el prefijo /admin y requieren ADMIN, salvo las indicadas en Cuenta de servicio.
 
 GET y POST /users consultan y crean cuentas. El alta recibe username, name, password temporal, role (ADMIN o DOCUMENTATION) y personId (ID o null).
 PATCH /users/ID modifica active, role o personId.
@@ -53,17 +59,15 @@ GET /import informa available. POST /import recibe la copia JSON de Kanvia 1.x. 
 POST /service-token genera y reemplaza el token de Automatización y devuelve token una sola vez. DELETE /service-token lo revoca.
 GET y PUT /ai consultan y guardan enabled, provider (openai o google), model, remainingCalls y maxOutputTokens.
 
-## Recomendación
+## Patrones agénticos
 
-POST /cards/ID/recommend, solo ADMIN, analiza una tarjeta sin asignación. Devuelve candidates, analysis y aiUsed. Los candidatos incluyen capacidad, carga asignada y coincidencias con clientes. La confirmación usa la ruta habitual de edición de tarjeta con su versión.
+Detalle de cada caso en backend/agentic/. Ambas rutas son solo para ADMIN y responden con reglas; el modelo se llama únicamente con {"explain": true}. La respuesta incluye aiUsed, explanation (texto del modelo o null), aiNote (por qué no hubo explicación) y trace.
 
-## Análisis de proyectos
+POST /cards/ID/recommend analiza una tarjeta sin asignación. Devuelve candidates y analysis. La confirmación usa la ruta habitual de edición de tarjeta con su versión.
 
-POST /boards/ID/analyze, solo ADMIN y tableros SECONDARY. Devuelve generatedAt, board, progress, basis, totalCards, doneCards, totalHours, doneHours, estimatedCards, unknownStages, blockedCards, overdueCards, cards, aiUsed y analysis. Las tarjetas incluyen versión, días naturales de antigüedad y etapa, días de ejecución observados en visitas IN_PROGRESS, compromisos históricos, notas, asignaciones y señales. Las tareas archivadas quedan fuera del alcance actual.
+POST /boards/ID/analyze, solo tableros SECONDARY. Devuelve las métricas de avance (generatedAt, board, progress, basis, totalCards, doneCards, totalHours, doneHours, estimatedCards, unknownStages, blockedCards, overdueCards, cards), risk (level, summary, findings) y analysis. progress es el porcentaje de horas de tareas DONE si todas tienen horas positivas; si no, el porcentaje de tareas DONE, según basis. Un tablero vacío devuelve null. No hay avance parcial inventado.
 
-progress es el porcentaje de horas de tareas DONE sobre horas totales si todas tienen horas positivas; si faltan estimaciones se usa el porcentaje de tareas DONE sobre tareas activas y se indica basis. Un tablero vacío devuelve null. No hay avance parcial inventado. Las etapas OTHER requieren clasificación para completar la medición. Las fechas son de la etapa y se comparan por día UTC. Un compromiso completado o una tarea DONE no genera atraso actual.
-
-El patrón de reflexión hace diagnóstico y revisión con rúbrica mediante el proveedor configurado. Reserva dos llamadas de la cuota, sin reintentos automáticos. Si no hay configuración, cuota, tareas, o el volumen excede 100000 caracteres, devuelve las métricas sin llamar al proveedor. Un fallo del proveedor conserva las métricas e informa la limitación. No cambia tarjetas, responsables ni valida justificaciones. El informe es una instantánea; el riesgo es estimativo y no una probabilidad calibrada ni una garantía de fecha final. El MCP sigue fuera del alcance.
+La explicación con IA reserva una llamada de la cuota, y otra solo si el informe no supera las verificaciones. No cambia tarjetas ni responsables.
 
 ## Errores
 
