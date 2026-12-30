@@ -140,6 +140,15 @@ async function saveCard(prisma, user, boardId, id, raw) {
       await tx.cardClient.deleteMany({ where: { cardId: id } });
     } else card = await tx.card.create({ data: { ...values, boardId } });
     for (const a of input.assignments) {
+      // El cumplimiento se conserva si no cambian la etapa, la persona ni la fecha.
+      const kept = changed
+        ? null
+        : old?.assignments.find(
+            (p) =>
+              p.personId === a.personId &&
+              (p.dueDate?.toISOString().slice(0, 10) || null) ===
+                (a.dueDate || null),
+          );
       const person = await tx.person.findFirst({
         where: { id: a.personId, archivedAt: null },
       });
@@ -150,14 +159,8 @@ async function saveCard(prisma, user, boardId, id, raw) {
           personId: a.personId,
           hours: a.hours ?? null,
           dueDate: !changed && a.dueDate ? new Date(a.dueDate) : null,
-          completedAt: !changed
-            ? old?.assignments.find(
-                (p) =>
-                  p.personId === a.personId &&
-                  (p.dueDate?.toISOString().slice(0, 10) || null) ===
-                    (a.dueDate || null),
-              )?.completedAt || null
-            : null,
+          completedAt: kept?.completedAt || null,
+          completedBy: kept?.completedAt ? kept.completedBy : null,
         },
       });
     }

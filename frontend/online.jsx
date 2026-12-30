@@ -18,6 +18,11 @@ import { colors } from "../model";
 import { hoursText } from "../allocation";
 import { DataTable } from "./DataTable";
 import { BoardFields, StageSelect, stageLabels } from "./BoardFields";
+import {
+  AgenticPatterns,
+  ProjectRiskPanel,
+  RecommendationPanel,
+} from "./AgenticPatterns";
 
 async function api(path, method = "GET", body) {
   const response = await fetch("/api" + path, {
@@ -263,6 +268,15 @@ function App() {
           <Building2 />
           Clientes
         </button>
+        {admin && (
+          <button
+            className="nav"
+            disabled={!data}
+            onClick={() => setModal({ kind: "agentic" })}
+          >
+            Patrones agénticos
+          </button>
+        )}
         <span className="push" />
         {admin && (
           <>
@@ -650,7 +664,32 @@ function App() {
         </Dialog>
       )}
       {modal?.kind === "project-analysis" && (
-        <ProjectAnalysis board={board} run={run} close={close} />
+        <Dialog
+          large
+          title={"Análisis del proyecto · " + board.name}
+          close={close}
+        >
+          <ProjectRiskPanel api={api} board={board} />
+        </Dialog>
+      )}
+      {modal?.kind === "agentic" && (
+        <AgenticPatterns
+          api={api}
+          boards={data.boards}
+          close={close}
+          onChoose={(target, card, personId) => {
+            setActive(target.id);
+            setModal({
+              kind: "card",
+              col: target.columns.find((c) => c.id === card.columnId),
+              lane: card.lane,
+              card: {
+                ...card,
+                links: [{ id: personId, date: "", hours: card.totalHours }],
+              },
+            });
+          }}
+        />
       )}
       {pendingMove && (
         <Dialog
@@ -675,7 +714,9 @@ function App() {
             ].map(([clear, label]) => (
               <button
                 key={label}
-                className={"btn " + (clear ? "clear-assignees" : "keep-assignees")}
+                className={
+                  "btn " + (clear ? "clear-assignees" : "keep-assignees")
+                }
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
@@ -876,8 +917,7 @@ function Detail({
 }) {
   const [tab, setTab] = useState("history"),
     [note, setNote] = useState(""),
-    [column, setColumn] = useState(card.columnId),
-    [recommendation, setRecommendation] = useState(null);
+    [column, setColumn] = useState(card.columnId);
   return (
     <Dialog wide title={card.name} close={close}>
       <div className="row tabs">
@@ -994,167 +1034,7 @@ function Detail({
           </div>
         ))}
       {admin && !card.links.length && (
-        <div className="sectiongap">
-          <button
-            className="btn primary"
-            onClick={() =>
-              run(async () =>
-                setRecommendation(
-                  await api("/cards/" + card.id + "/recommend", "POST", {}),
-                ),
-              )
-            }
-          >
-            Recomendar responsable
-          </button>
-          {recommendation && (
-            <>
-              <p className="notice whitespace-pre-wrap">
-                {recommendation.analysis}
-              </p>
-              {recommendation.candidates.map((p) => (
-                <div className="notice" key={p.id}>
-                  <strong>{p.name}</strong>
-                  <p>
-                    {p.reason} · Duración orientativa:{" "}
-                    {p.weeks ?? "sin estimar"} semanas.
-                  </p>
-                  <button className="btn" onClick={() => onEdit(p.id)}>
-                    Elegir y revisar asignación
-                  </button>
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-      )}
-    </Dialog>
-  );
-}
-function ProjectAnalysis({ board, close }) {
-  const [report, setReport] = useState(null),
-    [loading, setLoading] = useState(true),
-    [failure, setFailure] = useState("");
-  useEffect(() => {
-    let active = true;
-    api("/boards/" + board.id + "/analyze", "POST", {})
-      .then((result) => {
-        if (active) setReport(result);
-      })
-      .catch((e) => {
-        if (active) setFailure(e.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [board.id]);
-  return (
-    <Dialog large title={"Análisis del proyecto · " + board.name} close={close}>
-      {loading && (
-        <p role="status">Analizando tareas, compromisos e historial…</p>
-      )}
-      {failure && <p role="alert">{failure}</p>}
-      {report && (
-        <>
-          <div className="project-metrics">
-            <div>
-              <strong>
-                {report.progress == null ? "Sin tareas" : report.progress + "%"}
-              </strong>
-              <span>Avance confirmado</span>
-            </div>
-            <div>
-              <strong>
-                {report.doneCards}/{report.totalCards}
-              </strong>
-              <span>Tareas terminadas</span>
-            </div>
-            <div>
-              <strong>{report.blockedCards}</strong>
-              <span>Bloqueadas</span>
-            </div>
-            <div>
-              <strong>{report.overdueCards}</strong>
-              <span>Con compromisos vencidos</span>
-            </div>
-          </div>
-          <p>
-            {report.basis}. No se estima avance parcial de una tarea en
-            desarrollo.
-          </p>
-          {!!report.unknownStages && (
-            <p role="status">
-              Configura el significado de {report.unknownStages} etapas de
-              tareas para completar la medición.
-            </p>
-          )}
-          <p className="muted">
-            Instantánea: {new Date(report.generatedAt).toLocaleString()}. Las
-            notas son evidencia pendiente de validación; el riesgo es una
-            estimación y no garantiza cumplimiento.
-          </p>
-          <h3>{report.aiUsed ? report.pattern : "Métricas del tablero"}</h3>
-          <p className="whitespace-pre-wrap analysis-text">{report.analysis}</p>
-          <DataTable
-            label="Tareas del proyecto"
-            rows={report.cards}
-            searchText={(c) =>
-              [
-                c.name,
-                c.jira,
-                c.column,
-                ...c.signals,
-                ...c.assignments.map((a) => a.name),
-              ].join(" ")
-            }
-            columns={[
-              {
-                key: "name",
-                title: "Tarea",
-                render: (c) => (
-                  <>
-                    <strong>{c.jira}</strong> {c.name}
-                  </>
-                ),
-              },
-              {
-                key: "stage",
-                title: "Etapa",
-                render: (c) => (
-                  <>
-                    {c.column}
-                    <small className="block">{stageLabels[c.stageType]}</small>
-                  </>
-                ),
-              },
-              {
-                key: "age",
-                title: "Días en etapa",
-                render: (c) => c.stageDays,
-              },
-              {
-                key: "assignments",
-                title: "Responsables y compromisos",
-                render: (c) =>
-                  c.assignments
-                    .map(
-                      (a) =>
-                        `${a.name}: ${a.dueDate || "Sin fecha"}${a.overdue ? " · Vencido" : ""}`,
-                    )
-                    .join("; ") || "Sin responsable",
-              },
-              {
-                key: "risk",
-                title: "Señales",
-                render: (c) =>
-                  c.signals.join("; ") || "Sin alertas deterministas",
-              },
-            ]}
-          />
-        </>
+        <RecommendationPanel api={api} card={card} onChoose={onEdit} />
       )}
     </Dialog>
   );

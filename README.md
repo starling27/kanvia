@@ -25,7 +25,7 @@ En Render, configura INITIAL_ADMIN_PASSWORD como secreto inicial. Se utiliza sol
 
 - Administrador puede crear y configurar tableros, columnas, carriles, responsables, clientes y cuentas. También edita, documenta, archiva y restaura tarjetas.
 - Documentación consulta todos los tableros. Solo añade notas y cambia la etapa de las tarjetas actualmente asignadas a su persona vinculada.
-- Servicio consulta, crea y edita tarjetas, incluidas las asignaciones, clientes y horas. Puede moverlas y añadir notas. La gestión de cuentas, tokens, catálogos, configuración y archivo queda protegida por el servidor.
+- Servicio consulta, crea y edita tarjetas, incluidas las asignaciones, clientes y horas. Puede moverlas y añadir notas. También gestiona tableros: los crea, añade, renombra y reordena etapas y carriles, fija el WIP, consulta alertas, archiva y restaura, y confirma cumplimientos. La gestión de cuentas, tokens, clientes, responsables, IA e importación queda protegida por el servidor.
 
 Los porcentajes usan las horas totales de la tarjeta. Las fechas pertenecen a la etapa actual y quedan vacías después de un cambio de columna. Las tarjetas sin responsables están permitidas en cualquier columna. El historial conserva las asignaciones anteriores, el autor y los cambios.
 
@@ -35,7 +35,7 @@ Al crear un tablero se elige Principal (daily del equipo) o Secundario (detalle 
 
 Los secundarios se crean con Por iniciar, En desarrollo, Bloqueado y Terminado. Cada columna tiene un significado configurable independiente del nombre y del orden. Al configurar un tablero existente como secundario, clasifica sus etapas para medir el avance. No se imponen responsables por columna: se admite que una tarea esté sin asignar en cualquier etapa.
 
-El botón Analizar proyecto muestra métricas y ejecuta diagnóstico y reflexión con rúbrica cuando la IA tiene configuración y al menos dos llamadas disponibles. El porcentaje corresponde a horas de tareas terminadas frente al total; si falta alguna estimación usa conteo de tareas y lo indica. El informe usa notas, fechas por etapa, bloqueos, historial y días naturales; no inventa porcentajes parciales ni garantiza fechas de entrega. Las tarjetas archivadas se excluyen del alcance vigente. Cambiar el alcance puede cambiar el porcentaje.
+El botón Analizar proyecto y la sección Patrones agénticos muestran métricas y nivel de riesgo calculados con reglas, sin gastar cupo. Explicar con IA añade un informe verificado por código. El porcentaje corresponde a horas de tareas terminadas frente al total; si falta alguna estimación usa conteo de tareas y lo indica. El informe usa notas, fechas por etapa, bloqueos, historial y días naturales; no inventa porcentajes parciales ni garantiza fechas de entrega. Las tarjetas archivadas se excluyen del alcance vigente. Cambiar el alcance puede cambiar el porcentaje.
 
 Al mover una tarjeta con responsables a otra etapa, la interfaz pregunta si se limpian o se conservan. Las fechas y cumplimientos se reinician para la etapa nueva; la línea de tiempo conserva lo anterior. Cerrar la pregunta con la X cancela el movimiento. El filtro Tarjetas sin responsable se combina con búsqueda y cliente.
 
@@ -53,7 +53,7 @@ Administración permite elegir un JSON y revisar sus cantidades antes de confirm
 
 Configura OPENAI_API_KEY o GOOGLE_GENERATIVE_AI_API_KEY únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
 
-Después de verificar cuota gratuita o créditos disponibles, habilita un cupo conservador. El SDK de Vercel ejecuta la herramienta de lectura de carga y afinidad y genera una explicación. Cada análisis reserva una ejecución de forma atómica, admite hasta dos pasos y no reintenta automáticamente. Una ejecución puede contener dos solicitudes al modelo. El límite local de ejecuciones no equivale a un límite de facturación del proveedor. Verifica los créditos en su consola.
+Después de verificar cuota gratuita o créditos disponibles, habilita un cupo conservador. La recomendación y el riesgo se responden con reglas sin consumir cupo; Explicar con IA usa el SDK de Vercel, reserva cada llamada de forma atómica y no reintenta. El límite local de ejecuciones no equivale a un límite de facturación del proveedor. Verifica los créditos en su consola.
 
 Sin cuota o clave disponible se muestra la carga calculada y el motivo de la pausa. Un fallo del proveedor no afecta al tablero. El administrador confirma siempre la asignación, sus horas y la fecha. Kanvia no envía cambios automáticos.
 
@@ -83,6 +83,7 @@ El comando de respaldo puede programarse con cron o con el programador de tareas
 - allocation.js e history.js contienen cálculos compartidos de reparto y tiempo.
 - backend/application/cards.js implementa los casos de uso de tarjetas y las transacciones.
 - backend/auth.js y server.js gestionan autenticación, HTTP y errores.
-- backend/admin.js, import.js, snapshot.js y recommend.js proporcionan administración, importación, consultas y asistencia.
+- backend/admin.js, import.js y snapshot.js proporcionan administración, importación y consultas.
+- backend/agentic/ reúne los casos de uso de patrones agénticos (reglas, verificación y modelo opcional).
 - prisma/ contiene esquema y migraciones versionadas.
 - docs/API.md documenta los contratos para clientes HTTP y el futuro MCP.

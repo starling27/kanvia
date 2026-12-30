@@ -3,6 +3,7 @@ const argon2 = require("argon2");
 const { z } = require("zod");
 const { boardType, stageType, jira } = require("./domain/board");
 const { error, lockColumns, reconcile } = require("./application/cards");
+const { adminOrService } = require("./permissions");
 const safeUser = {
   id: true,
   name: true,
@@ -17,11 +18,7 @@ module.exports = (prisma) => {
   const router = express.Router();
   const run = (fn) => (req, res, next) =>
     Promise.resolve(fn(req, res)).catch(next);
-  router.use((req, res, next) =>
-    req.user.role === "ADMIN"
-      ? next()
-      : res.status(403).json({ error: "Acceso reservado al administrador" }),
-  );
+  router.use(adminOrService);
   router.get(
     "/users",
     run(async (req, res) =>
