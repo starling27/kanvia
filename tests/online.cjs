@@ -88,6 +88,11 @@ async function main() {
     await page
       .getByLabel("Nombre de la tarjeta", { exact: true })
       .fill("Integración verificada");
+    await page.getByLabel("JIRA", { exact: true }).fill("KAN-123");
+    await page.mouse.click(1, 1);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getByRole("dialog").count(), 1);
+    assert.equal(await page.getByLabel("JIRA", { exact: true }).inputValue(), "KAN-123");
     await page.getByLabel("Complejidad (horas)", { exact: true }).fill("100");
     await page
       .getByRole("button", { name: "Crear tarjeta", exact: true })
@@ -120,6 +125,8 @@ async function main() {
     );
     const b = snapshots.boards.find((b) => b.name === "Piloto " + suffix),
       card = b.allCards[0];
+    assert.equal(card.jira, "KAN-123");
+    assert.ok(await page.locator(".cardjira").filter({ hasText: "KAN-123" }).count());
     const call = (path, method, body) =>
       page.evaluate(
         async ({ path, method, body }) => {

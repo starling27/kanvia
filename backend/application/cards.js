@@ -49,6 +49,7 @@ async function event(tx, card, actorId, type) {
       data: JSON.parse(
         JSON.stringify({
           name: card.name,
+          jira: card.jira,
           column: { id: column.id, name: column.name, color: column.color },
           lane: { id: lane.id, name: lane.name },
           totalHours: card.totalHours,
@@ -117,6 +118,7 @@ async function saveCard(prisma, user, boardId, id, raw) {
     const changed = old && old.columnId !== input.columnId;
     const values = {
       name: input.name,
+      jira: input.jira === undefined ? old?.jira || null : input.jira || null,
       description: input.description,
       totalHours: input.totalHours ?? null,
       columnId: column.id,

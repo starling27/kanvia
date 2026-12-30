@@ -227,10 +227,6 @@ function Dialog({ title, children, close, wide = false, large = false }) {
       className={large ? "large" : wide ? "wide" : ""}
       onCancel={(e) => {
         e.preventDefault();
-        close();
-      }}
-      onClick={(e) => {
-        if (e.target === box.current) close();
       }}
     >
       <div className="dialog-body">
@@ -253,9 +249,6 @@ function Actions({ close, submit = "Guardar", remove }) {
           <Trash2 />
         </Icon>
       )}
-      <button type="button" className="btn" onClick={close}>
-        Cancelar
-      </button>
       <button className="btn primary" type="submit">
         {submit}
       </button>
@@ -692,6 +685,7 @@ function CardForm({
   initialLane,
 }) {
   const [timeline, showTimeline] = state(false);
+  const [jira, setJira] = state(card?.jira || "");
   const [totalHours, estimate] = state(
     String(card?.totalHours ?? "").replace(".", ","),
   );
@@ -760,6 +754,7 @@ function CardForm({
               id: card?.id || uid(),
               name: name.trim(),
               desc: desc.trim(),
+              jira: jira.trim(),
               lane,
               totalHours: split.total == null ? null : split.total / 100,
               links: links.map((l, i) => ({
@@ -801,6 +796,9 @@ function CardForm({
             />
           </label>
         </div>
+        <label>JIRA
+          <input aria-label="JIRA" maxLength={80} value={jira} onChange={e => setJira(e.target.value)} placeholder="Ej. PROY-123 (opcional)" />
+        </label>
         <div className="formpair cardlocation">
           <label>
             Columna
@@ -1034,6 +1032,7 @@ function Summary({
           </span>
         )}
       </div>
+      {card.jira && <strong className="cardjira">{card.jira}</strong>}
       <div className="row tasktitle">
         <h3>{card.name}</h3>
         {card.totalHours && (

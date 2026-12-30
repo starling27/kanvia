@@ -20,7 +20,7 @@ GET /cards/ID/history devuelve los eventos ordenados.
 
 POST /boards/BOARD/cards crea una tarjeta. PUT /boards/BOARD/cards/ID la edita.
 
-El cuerpo contiene name, description, totalHours (número o null), columnId, laneId, assignments y clientIds. Cada assignment contiene personId, hours (número o null) y dueDate (YYYY-MM-DD o null). Para editar, incluir version. No enviar campos adicionales.
+El cuerpo contiene name, description, totalHours (número o null), columnId, laneId, assignments y clientIds. El campo opcional jira admite un código de hasta 80 caracteres o null. Omitir jira al editar conserva su valor, mientras que enviar null o una cadena vacía lo limpia. Cada assignment contiene personId, hours (número o null) y dueDate (YYYY-MM-DD o null). Para editar, incluir version. No enviar campos adicionales.
 
 Las horas tienen hasta dos decimales. Su suma no supera totalHours. assignments puede estar vacío. Todos los IDs deben existir y la etapa y el carril deben pertenecer al tablero. El servicio puede usar estas dos rutas.
 

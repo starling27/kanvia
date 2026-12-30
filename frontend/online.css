@@ -103,3 +103,11 @@
 dialog {
   margin: auto;
 }
+.online .panel .lane {position:relative}
+.online .panel .lane::after {
+ content:""; position:absolute; pointer-events:none;
+ right:-8px; top:-48px; bottom:-8px; width:1px; background:#cfd6e4;
+}
+.online .panel.compact .lane::after {right:-6px;top:-36px}
+.cardjira {display:block;font-weight:750;font-size:13px;color:#4834ab;margin:0 0 6px;overflow-wrap:anywhere}
+.compact .cardjira {font-size:12px}

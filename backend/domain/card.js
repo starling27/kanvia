@@ -9,6 +9,7 @@ const money = z
 const cardInput = z
   .object({
     name: z.string().trim().min(1).max(160),
+    jira: z.string().trim().max(80).nullable().optional(),
     description: z.string().max(100000).default(""),
     totalHours: money.positive().nullable().optional(),
     columnId: z.string().min(1),

@@ -135,6 +135,7 @@ function App() {
     }));
     const payload = {
       name: card.name,
+      jira: card.jira || null,
       description: card.desc,
       totalHours: card.totalHours ?? null,
       columnId,
@@ -406,6 +407,7 @@ function App() {
                                               {
                                                 name: t.name,
                                                 description: t.desc,
+                                                jira: t.jira || null,
                                                 totalHours: t.totalHours,
                                                 columnId,
                                                 laneId,
