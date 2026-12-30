@@ -107,6 +107,12 @@ async function main() {
       .getByRole("button", { name: "Recomendar responsable", exact: true })
       .click();
     await page.getByText("Asistencia IA pausada.", { exact: false }).waitFor();
+    await page.getByRole("button",{name:"Editar tarjeta",exact:true}).click();
+    await page.getByLabel("Nombre de la tarjeta",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("JIRA",{exact:true}).inputValue(),"KAN-123");
+    await page.getByLabel("Descripción",{exact:true}).fill("Edición desde el detalle verificada");
+    await page.getByRole("button",{name:"Guardar cambios",exact:true}).click();
+    await page.getByRole("heading",{name:"Integración verificada",exact:true}).click();
     await page
       .getByRole("button", { name: "Cerrar", exact: true })
       .last()
@@ -116,10 +122,43 @@ async function main() {
       .getByRole("button", { name: "Administración", exact: true })
       .click();
     await page.getByRole("heading", { name: "Cuentas", exact: true }).waitFor();
+    await page.getByRole("button",{name:"Automatización",exact:true}).click();
+    assert.equal(await page.getByRole("heading",{name:"Cuentas",exact:true}).isVisible(),false);
+    await page.getByRole("heading",{name:"Token de Automatización",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Importación",exact:true}).click();
+    await page.getByRole("heading",{name:"Importación inicial",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Asistencia IA",exact:true}).click();
+    await page.getByRole("heading",{name:"Asistencia agéntica",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Cuentas",exact:true}).click();
     await page
       .getByRole("button", { name: "Cerrar", exact: true })
       .last()
       .click();
+    await prisma.person.createMany({data:Array.from({length:25},(_,i)=>({name:"Responsable tabla "+String(i).padStart(2,"0"),weeklyHours:40}))});
+    await page.reload();
+    await page.getByRole("heading",{name:"Integración verificada",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Responsables",exact:true}).click();
+    await page.getByLabel("Buscar responsables",{exact:true}).fill("Responsable tabla");
+    const table=page.getByRole("table",{name:"Responsables",exact:true});
+    assert.equal(await table.locator("tbody tr").count(),10);
+    await page.getByRole("button",{name:"Siguiente",exact:true}).click();
+    await table.getByRole("button",{name:"Responsable tabla 10",exact:true}).waitFor();
+    await page.getByLabel("Filas por página",{exact:true}).selectOption("25");
+    assert.equal(await table.locator("tbody tr").count(),25);
+    await page.getByRole("button",{name:"Editar Responsable tabla 01",exact:true}).click();
+    await page.getByLabel("Capacidad semanal (horas)",{exact:true}).fill("30");
+    await page.getByRole("button",{name:"Guardar",exact:true}).click();
+    await page.getByRole("table",{name:"Responsables",exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Buscar responsables",{exact:true}).inputValue(),"Responsable tabla");
+    assert.equal(await table.locator("tbody tr").count(),25);
+    await page.screenshot({path:"work/responsables-table.png"});
+    const padding=await page.getByRole("dialog").locator(".dialog-body").evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft));
+    assert.ok(padding>=28);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.screenshot({path:"work/responsables-mobile.png"});
+    await page.setViewportSize({width:1440,height:1000});
+    await page.getByRole("button",{name:"Cerrar",exact:true}).last().click();
     const snapshots = await page.evaluate(() =>
       fetch("/api/snapshot").then((r) => r.json()),
     );

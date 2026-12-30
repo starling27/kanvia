@@ -16,6 +16,7 @@ import { Flow, Timeline } from "../analytics";
 import { startDrag } from "../drag";
 import { colors } from "../model";
 import { hoursText } from "../allocation";
+import { DataTable } from "./DataTable";
 
 async function api(path, method = "GET", body) {
   const response = await fetch("/api" + path, {
@@ -536,7 +537,7 @@ function App() {
             setModal({
               kind: "card",
               col: modal.col,
-              card: personId
+              card: typeof personId === "string"
                 ? {
                     ...modal.card,
                     links: [
@@ -739,7 +740,7 @@ function Detail({
           Notas
         </button>
         {admin && (
-          <button className="btn primary" onClick={onEdit}>
+          <button className="btn primary" onClick={() => onEdit()}>
             Editar tarjeta
           </button>
         )}
@@ -879,6 +880,7 @@ function Detail({
   );
 }
 function Directory({ type, data, admin, run, close, refresh, select }) {
+  const [tableState, setTableState] = useState({ query: "", page: 0, size: 10, descending: false });
   const [selected, setSelected] = useState(null),
     [editing, setEditing] = useState(null);
   const items = data[type];
@@ -994,7 +996,7 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
     : [];
   return (
     <Dialog
-      wide
+      large
       title={type === "people" ? "Responsables" : "Clientes"}
       close={close}
     >
@@ -1003,18 +1005,21 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
           Crear {type === "people" ? "responsable" : "cliente"}
         </button>
       )}
-      {items
-        .filter((i) => !i.archivedAt)
-        .map((i) => (
-          <div className="row diritem" key={i.id}>
-            <button onClick={() => setSelected(i)}>{i.name}</button>
-            {admin && (
-              <button className="btn" onClick={() => setEditing(i)}>
-                Editar
-              </button>
-            )}
-          </div>
-        ))}
+      <DataTable
+        label={type === "people" ? "Responsables" : "Clientes"}
+        rows={items.filter(item => !item.archivedAt)}
+        value={tableState} onChange={setTableState}
+        searchText={item => [item.name, ...(item.specialities || []).map(s => data.clients.find(c => c.id === s.clientId)?.name || "")].join(" ")}
+        columns={[
+          { key: "name", title: "Nombre", render: item => <button className="table-name" onClick={() => setSelected(item)}>{item.name}</button> },
+          ...(type === "people" ? [
+            { key: "capacity", title: "Capacidad semanal", render: item => item.weeklyHours == null ? "Sin definir" : hoursText(item.weeklyHours) },
+            { key: "clients", title: "Especialización", render: item => (item.specialities || []).map(s => data.clients.find(c => c.id === s.clientId)?.name).filter(Boolean).join(", ") || "Sin especialización" },
+          ] : []),
+          { key: "cards", title: "Tarjetas activas", render: item => data.boards.reduce((count, b) => count + b.allCards.filter(c => !c.archivedAt && (type === "people" ? c.links.some(a => a.id === item.id) : c.clients.includes(item.id))).length, 0) },
+          { key: "actions", title: "Acciones", render: item => <div className="row"><button className="btn" onClick={() => setSelected(item)}>Ver tarjetas</button>{admin && <button className="btn" aria-label={"Editar " + item.name} onClick={() => setEditing(item)}>Editar</button>}</div> },
+        ]}
+      />
       {selected && (
         <section className="sectiongap">
           <h3>Tarjetas de {selected.name}</h3>
@@ -1319,6 +1324,7 @@ function ArchivePanel({ data, run, close, refresh }) {
   );
 }
 function Administration({ run, close, refresh, data }) {
+  const [section, setSection] = useState("accounts");
   const [users, setUsers] = useState([]),
     [token, setToken] = useState(""),
     [available, setAvailable] = useState(false),
@@ -1338,46 +1344,20 @@ function Administration({ run, close, refresh, data }) {
   }, []);
   return (
     <Dialog large title="Administración" close={close}>
+      <nav className="settings-tabs" aria-label="Operaciones de administración">
+        {[["accounts","Cuentas"],["automation","Automatización"],["import","Importación"],["ai","Asistencia IA"]].map(([id,title])=>
+          <button type="button" key={id} className={"btn "+(section===id?"primary":"")} aria-pressed={section===id} onClick={()=>{setSection(id);setMessage("");}}>{title}</button>
+        )}
+      </nav>
+      <section className="settings-section" hidden={section!=="accounts"}>
       <h3>Cuentas</h3>
-      {users.map((u) => (
-        <div className="row notice" key={u.id}>
-          <span>
-            {u.name} · {u.role} · {u.active ? "Activa" : "Inactiva"}
-          </span>
-          {u.id !== "initial-admin" && u.id !== "initial-service" && (
-            <select
-              aria-label={"Rol de " + u.name}
-              value={u.role}
-              onChange={(e) =>
-                run(async () => {
-                  await api("/admin/users/" + u.id, "PATCH", {
-                    role: e.target.value,
-                  });
-                  setUsers(await api("/admin/users"));
-                })
-              }
-            >
-              <option value="DOCUMENTATION">Documentación</option>
-              <option value="ADMIN">Administrador</option>
-            </select>
-          )}
-          {u.id !== "initial-admin" && u.id !== "initial-service" && (
-            <button
-              className="btn"
-              onClick={() =>
-                run(async () => {
-                  await api("/admin/users/" + u.id, "PATCH", {
-                    active: !u.active,
-                  });
-                  setUsers(await api("/admin/users"));
-                })
-              }
-            >
-              {u.active ? "Desactivar" : "Activar"}
-            </button>
-          )}
-        </div>
-      ))}
+      <DataTable label="Cuentas" rows={users} searchText={u=>[u.name,u.username,u.role].join(" ")} columns={[
+        {key:"name",title:"Nombre",render:u=>u.name},
+        {key:"username",title:"Usuario",render:u=>u.username},
+        {key:"role",title:"Rol",render:u=>u.id==="initial-admin"||u.id==="initial-service"?u.role:<select aria-label={"Rol de "+u.name} value={u.role} onChange={e=>{const role=e.target.value;run(async()=>{await api("/admin/users/"+u.id,"PATCH",{role});setUsers(await api("/admin/users"));});}}><option value="DOCUMENTATION">Documentación</option><option value="ADMIN">Administrador</option></select>},
+        {key:"status",title:"Estado",render:u=>u.active?"Activa":"Inactiva"},
+        {key:"actions",title:"Acciones",render:u=>u.id!=="initial-admin"&&u.id!=="initial-service"?<button className="btn" onClick={()=>run(async()=>{await api("/admin/users/"+u.id,"PATCH",{active:!u.active});setUsers(await api("/admin/users"));})}>{u.active?"Desactivar":"Activar"}</button>:null},
+      ]}/>
       <form
         className="adminform"
         onSubmit={(e) => {
@@ -1437,7 +1417,8 @@ function Administration({ run, close, refresh, data }) {
         </label>
         <button className="btn primary">Crear cuenta</button>
       </form>
-      <h3 className="sectiongap">Token de Automatización</h3>
+      </section><section className="settings-section" hidden={section!=="automation"}>
+      <h3>Token de Automatización</h3>
       <div className="row">
         <button
           className="btn"
@@ -1468,7 +1449,8 @@ function Administration({ run, close, refresh, data }) {
           <input readOnly value={token} onFocus={(e) => e.target.select()} />
         </label>
       )}
-      <h3 className="sectiongap">Importación inicial</h3>
+      </section><section className="settings-section" hidden={section!=="import"}>
+      <h3>Importación inicial</h3>
       <p>
         {available
           ? "Selecciona una copia JSON. Se importará después de revisar los totales."
@@ -1517,7 +1499,8 @@ function Administration({ run, close, refresh, data }) {
           )}
         </>
       )}
-      <h3 className="sectiongap">Asistencia agéntica</h3>
+      </section><section className="settings-section" hidden={section!=="ai"}>
+      <h3>Asistencia agéntica</h3>
       {budget && (
         <form
           className="adminform"
@@ -1584,6 +1567,7 @@ function Administration({ run, close, refresh, data }) {
           <button className="btn primary">Guardar configuración</button>
         </form>
       )}
+      </section>
       {message && <p role="status">{message}</p>}
     </Dialog>
   );

@@ -111,3 +111,62 @@ dialog {
 .online .panel.compact .lane::after {right:-6px;top:-36px}
 .cardjira {display:block;font-weight:750;font-size:13px;color:#4834ab;margin:0 0 6px;overflow-wrap:anywhere}
 .compact .cardjira {font-size:12px}
+.settings-tabs {display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid #e1e5ef;padding-bottom:14px;margin-bottom:18px}
+.settings-section[hidden] {display:none}
+.settings-section {border:0;overflow:visible;background:transparent}
+.data-table {margin:16px 0}
+.table-controls {align-items:flex-end;margin-bottom:12px;gap:12px}
+.table-controls label {margin:0;flex:1;min-width:140px}
+.table-controls label:first-child {flex:2}
+.data-table-scroll {overflow:auto;border:1px solid #dfe4ee;border-radius:10px;max-height:52vh}
+.data-table table {width:100%;border-collapse:collapse;font-size:13px}
+.data-table th {position:sticky;top:0;background:#f3f5fa;color:#535f77;font-weight:600;text-align:left;z-index:1}
+.data-table th,.data-table td {padding:11px 13px;border-bottom:1px solid #e8ebf2;vertical-align:middle}
+.data-table td {overflow-wrap:anywhere;min-width:100px}
+.data-table td:last-child {min-width:180px}
+.data-table tbody tr:hover {background:#f8f7ff}
+.data-table tbody tr:last-child td {border-bottom:0}
+.table-name {font-weight:600;text-align:left;color:#5843c6}
+.table-name:hover {text-decoration:underline}
+.table-pagination {justify-content:flex-end;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#606b83}
+.table-pagination>span:first-child {margin-right:auto}
+.table-empty {padding:20px;color:#667085;text-align:center}
+@media(max-width:600px){.settings-tabs .btn{flex:1;font-size:12px}.table-controls .btn{width:100%}.data-table-scroll{max-height:45vh}.table-pagination{gap:6px}}
+/* Espaciado compartido de los modales conectados. */
+.online dialog .dialog-body,
+.online dialog:has(.namehours) .dialog-body {
+ padding:28px 30px;
+}
+.online dialog .dialog-title,
+.online dialog:has(.namehours) .dialog-title {
+ margin:0 0 24px;
+ gap:20px;
+}
+.online dialog .dialog-title h2 {line-height:1.35}
+.online dialog h3 {margin:0 0 14px;line-height:1.4}
+.online dialog .settings-tabs {margin-bottom:24px;padding-bottom:18px}
+.online dialog .settings-section>p {margin:0 0 18px;line-height:1.6;color:#626e84}
+.online dialog .adminform {margin:24px 0 0;gap:18px 20px}
+.online dialog .timebuttons {margin:0 0 24px}
+.online dialog form:has(.namehours) label {margin-bottom:18px}
+.online dialog form:has(.namehours) label input,
+.online dialog form:has(.namehours) label select,
+.online dialog form:has(.namehours) label textarea {margin-top:8px}
+.online dialog .timeline>h3:not(:first-child) {margin-top:26px}
+.online dialog .actions,
+.online dialog form:has(.namehours) .actions {margin-top:26px;padding-top:20px}
+.online dialog .table-controls {margin:18px 0 16px}
+.online dialog .data-table {margin-bottom:24px}
+.online dialog .sectiongap {margin-top:26px}
+@media(max-width:600px){
+ .online dialog .dialog-body,
+ .online dialog:has(.namehours) .dialog-body {padding:22px 20px}
+ .online dialog .dialog-title,
+ .online dialog:has(.namehours) .dialog-title {margin-bottom:22px;gap:12px}
+ .online dialog .adminform {gap:16px}
+}
+.data-table table {min-width:760px}
+.data-table td:first-child {min-width:170px}
+.table-name {overflow-wrap:normal}
+.table-controls {flex-wrap:wrap}
+.data-table,.data-table-scroll {min-width:0;max-width:100%}
