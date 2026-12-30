@@ -174,7 +174,13 @@ dialog {
 .board-fields p {margin:0;line-height:1.6}
 .board-badge {font-size:12px;background:#f0edff;color:#5747ab;padding:7px 12px;border-radius:8px}
 .project-relations {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 20px}
-.move-actions {flex-wrap:wrap;gap:12px}
+.online dialog .move-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px}
+.online dialog .move-actions .btn {width:100%;min-width:0;height:auto;min-height:48px;white-space:normal;line-height:1.4;padding:10px 12px;justify-content:center}
+.online dialog .move-actions .clear-assignees {background:#b42318;border-color:#b42318;color:#fff}
+.online dialog .move-actions .clear-assignees:hover {background:#912018;border-color:#912018}
+.online dialog .move-actions .keep-assignees {background:#167044;border-color:#167044;color:#fff}
+.online dialog .move-actions .keep-assignees:hover {background:#105734;border-color:#105734}
+.online dialog .move-actions .btn:focus-visible {outline:3px solid #8c82f3;outline-offset:3px}
 .project-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:22px}
 .project-metrics>div {padding:20px;border:1px solid #e0e4ed;border-radius:12px;background:#faf9ff}
 .project-metrics strong {display:block;font-size:26px;margin-bottom:8px;color:#6550e8}

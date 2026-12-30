@@ -675,7 +675,7 @@ function App() {
             ].map(([clear, label]) => (
               <button
                 key={label}
-                className="btn"
+                className={"btn " + (clear ? "clear-assignees" : "keep-assignees")}
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
