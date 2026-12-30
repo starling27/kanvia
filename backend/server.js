@@ -217,6 +217,7 @@ app.delete("/api/admin/service-token", async (req, res, next) => {
 app.use("/api", require("./kanban")(prisma));
 app.use("/api", require("./snapshot")(prisma));
 app.use("/api", require("./recommend")(prisma));
+app.use("/api", require("./project-analysis")(prisma));
 app.use("/api/admin", require("./admin")(prisma));
 app.use("/api/admin", require("./import")(prisma));
 app.use("/api", (req, res) =>

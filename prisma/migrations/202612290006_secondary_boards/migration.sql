@@ -1,0 +1,5 @@
+ALTER TABLE "Board" ADD COLUMN "type" TEXT NOT NULL DEFAULT 'PRIMARY', ADD COLUMN "jira" TEXT;
+ALTER TABLE "Board" ADD CONSTRAINT "Board_type_check" CHECK ("type" IN ('PRIMARY', 'SECONDARY'));
+CREATE INDEX "Board_jira_idx" ON "Board" ("jira");
+ALTER TABLE "Column" ADD COLUMN "stageType" TEXT NOT NULL DEFAULT 'OTHER';
+ALTER TABLE "Column" ADD CONSTRAINT "Column_stageType_check" CHECK ("stageType" IN ('OTHER', 'BACKLOG', 'IN_PROGRESS', 'BLOCKED', 'DONE'));

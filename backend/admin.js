@@ -1,6 +1,7 @@
 const express = require("express");
 const argon2 = require("argon2");
 const { z } = require("zod");
+const { boardType, stageType, jira } = require("./domain/board");
 const { error, lockColumns, reconcile } = require("./application/cards");
 const safeUser = {
   id: true,
@@ -41,20 +42,18 @@ module.exports = (prisma) => {
         .strict()
         .parse(req.body);
       const { password, ...values } = body;
-      res
-        .status(201)
-        .json(
-          await prisma.user.create({
-            data: {
-              ...values,
-              passwordHash: await argon2.hash(password, {
-                type: argon2.argon2id,
-              }),
-              mustChangePassword: true,
-            },
-            select: safeUser,
-          }),
-        );
+      res.status(201).json(
+        await prisma.user.create({
+          data: {
+            ...values,
+            passwordHash: await argon2.hash(password, {
+              type: argon2.argon2id,
+            }),
+            mustChangePassword: true,
+          },
+          select: safeUser,
+        }),
+      );
     }),
   );
   router.patch(
@@ -140,6 +139,7 @@ module.exports = (prisma) => {
       const body = z
         .object({
           name: label,
+          stageType: stageType.default("OTHER"),
           color: z.number().int().min(0).max(7).default(0),
         })
         .strict()
@@ -147,13 +147,11 @@ module.exports = (prisma) => {
       const position = await prisma.column.count({
         where: { boardId: req.params.id },
       });
-      res
-        .status(201)
-        .json(
-          await prisma.column.create({
-            data: { ...body, boardId: req.params.id, position },
-          }),
-        );
+      res.status(201).json(
+        await prisma.column.create({
+          data: { ...body, boardId: req.params.id, position },
+        }),
+      );
     }),
   );
   router.post(
@@ -169,13 +167,11 @@ module.exports = (prisma) => {
       const position = await prisma.lane.count({
         where: { boardId: req.params.id },
       });
-      res
-        .status(201)
-        .json(
-          await prisma.lane.create({
-            data: { ...body, boardId: req.params.id, position },
-          }),
-        );
+      res.status(201).json(
+        await prisma.lane.create({
+          data: { ...body, boardId: req.params.id, position },
+        }),
+      );
     }),
   );
   router.patch(
@@ -188,11 +184,20 @@ module.exports = (prisma) => {
         .object({
           name: label.optional(),
           position: z.number().int().nonnegative().optional(),
+          type: boardType.optional(),
+          jira: jira.optional(),
+          stageType: stageType.optional(),
         })
         .strict()
         .parse(req.body);
       if (model === "board" && values.position !== undefined)
         throw error(400, "Orden inválido");
+      if (
+        (model !== "board" &&
+          (values.type !== undefined || values.jira !== undefined)) ||
+        (model !== "column" && values.stageType !== undefined)
+      )
+        throw error(400, "Campos no válidos para este elemento");
       res.json(
         await prisma[model].update({
           where: { id: req.params.id },
@@ -223,10 +228,16 @@ module.exports = (prisma) => {
           });
           if (model !== "person") {
             const columns = await tx.column.findMany({
-              where: model === "column" ? { id: row.id } : { boardId: model === "board" ? row.id : row.boardId },
+              where:
+                model === "column"
+                  ? { id: row.id }
+                  : { boardId: model === "board" ? row.id : row.boardId },
               select: { id: true },
             });
-            await lockColumns(tx, columns.map(column => column.id));
+            await lockColumns(
+              tx,
+              columns.map((column) => column.id),
+            );
           }
           if (archived && model !== "person") {
             const count = await tx.card.count({

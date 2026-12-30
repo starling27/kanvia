@@ -170,3 +170,16 @@ dialog {
 .table-name {overflow-wrap:normal}
 .table-controls {flex-wrap:wrap}
 .data-table,.data-table-scroll {min-width:0;max-width:100%}
+.board-fields {margin:20px 0;display:grid;gap:16px}
+.board-fields p {margin:0;line-height:1.6}
+.board-badge {font-size:12px;background:#f0edff;color:#5747ab;padding:7px 12px;border-radius:8px}
+.project-relations {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 20px}
+.move-actions {flex-wrap:wrap;gap:12px}
+.project-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.project-metrics>div {padding:20px;border:1px solid #e0e4ed;border-radius:12px;background:#faf9ff}
+.project-metrics strong {display:block;font-size:26px;margin-bottom:8px;color:#6550e8}
+.project-metrics span {font-size:13px}
+.analysis-text {line-height:1.8;margin-bottom:24px}
+.online dialog .project-metrics+p {margin-bottom:18px}
+.online dialog .project-metrics~h3 {margin-top:26px}
+@media(max-width:600px){.project-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.project-metrics>div{padding:14px}}

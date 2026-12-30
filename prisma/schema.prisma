@@ -75,10 +75,13 @@ model Speciality {
 model Board {
   id         String    @id @default(uuid())
   name       String
+  type       String    @default("PRIMARY")
+  jira       String?
   archivedAt DateTime?
   columns    Column[]
   lanes      Lane[]
   cards      Card[]
+  @@index([jira])
 }
 
 model Column {
@@ -86,6 +89,7 @@ model Column {
   boardId    String
   board      Board     @relation(fields: [boardId], references: [id])
   name       String
+  stageType  String    @default("OTHER")
   color      Int       @default(0)
   position   Int
   wipLimit   Int?

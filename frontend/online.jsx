@@ -17,6 +17,7 @@ import { startDrag } from "../drag";
 import { colors } from "../model";
 import { hoursText } from "../allocation";
 import { DataTable } from "./DataTable";
+import { BoardFields, StageSelect, stageLabels } from "./BoardFields";
 
 async function api(path, method = "GET", body) {
   const response = await fetch("/api" + path, {
@@ -25,7 +26,12 @@ async function api(path, method = "GET", body) {
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const result = response.status === 204 ? null : response.headers.get("content-type")?.includes("application/json") ? await response.json() : { error: await response.text() };
+  const result =
+    response.status === 204
+      ? null
+      : response.headers.get("content-type")?.includes("application/json")
+        ? await response.json()
+        : { error: await response.text() };
   if (!response.ok)
     throw Object.assign(
       new Error(result.error || "No fue posible completar la operación"),
@@ -35,6 +41,7 @@ async function api(path, method = "GET", body) {
 }
 const emptyFilters = { people: "", clients: "", date: "", lane: "" };
 function App() {
+  const [pendingMove, setPendingMove] = useState(null);
   const [user, setUser] = useState(null),
     [data, setData] = useState(null),
     [active, setActive] = useState(""),
@@ -77,7 +84,11 @@ function App() {
       setError(e.message);
       if (e.status === 401) setUser(null);
       if (e.status === 409) {
-        try { await refresh(); } catch (refreshError) { setError(refreshError.message); }
+        try {
+          await refresh();
+        } catch (refreshError) {
+          setError(refreshError.message);
+        }
       }
     } finally {
       pending.current = false;
@@ -111,25 +122,58 @@ function App() {
   function openCard(col, card, lane) {
     setModal({ kind: card ? "detail" : "card", col, card, lane });
   }
-  async function move(card, columnId) {
+  async function move(
+    card,
+    columnId,
+    laneId = card.lane,
+    clearAssignees = false,
+  ) {
     if (!editable(card)) return;
     await api("/cards/" + card.id + "/move", "POST", {
       columnId,
       version: card.version,
+      laneId,
+      clearAssignees,
     });
     await refresh();
   }
-  async function save(card, columnId, added) {
+  function requestMove(card, columnId, laneId = card.lane) {
+    if (!editable(card) || (columnId === card.columnId && laneId === card.lane))
+      return;
+    if (columnId !== card.columnId && card.links.length)
+      setPendingMove({ card, columnId, laneId });
+    else
+      run(async () => {
+        await move(card, columnId, laneId);
+        close();
+      });
+  }
+  async function save(card, columnId, added, clearAssignees) {
+    if (
+      modal.card &&
+      modal.card.columnId !== columnId &&
+      card.links.length &&
+      clearAssignees === undefined
+    ) {
+      setPendingMove({
+        card: modal.card,
+        columnId,
+        laneId: card.lane,
+        saveArgs: [card, columnId, added],
+      });
+      return;
+    }
     const identifiers = {};
     for (const type of ["people", "clients"])
       for (const item of added[type]) {
+        if (type === "people" && clearAssignees) continue;
         const created = await api("/" + type, "POST", {
           name: item.name,
           color: item.color,
         });
         identifiers[item.id] = created.id;
       }
-    const assignments = card.links.map((l) => ({
+    const assignments = (clearAssignees ? [] : card.links).map((l) => ({
       personId: identifiers[l.id] || l.id,
       hours: l.hours ?? null,
       dueDate: l.date || null,
@@ -157,11 +201,14 @@ function App() {
   function matches(card) {
     return (
       (!query ||
-        [card.name, card.desc]
+        [card.name, card.desc, card.jira]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase())) &&
-      (!filters.people || card.links.some((a) => a.id === filters.people)) &&
+      (!filters.people ||
+        (filters.people === "__unassigned__"
+          ? !card.links.length
+          : card.links.some((a) => a.id === filters.people))) &&
       (!filters.clients || card.clients.includes(filters.clients))
     );
   }
@@ -187,7 +234,8 @@ function App() {
           <option value="">Seleccionar tablero</option>
           {data?.boards.map((b) => (
             <option value={b.id} key={b.id}>
-              {b.name}
+              {b.name} · {b.type === "SECONDARY" ? "Secundario" : "Principal"}
+              {b.jira ? " · " + b.jira : ""}
             </option>
           ))}
         </select>
@@ -276,6 +324,10 @@ function App() {
         <main>
           <div className="toolbar row between">
             <h1>{board.name}</h1>
+            <span className="board-badge">
+              {board.type === "SECONDARY" ? "Secundario" : "Principal"}
+              {board.jira && <strong> · {board.jira}</strong>}
+            </span>
             <div className="row tools">
               <input
                 aria-label="Buscar tarjetas"
@@ -291,6 +343,7 @@ function App() {
                 }
               >
                 <option value="">Todos los responsables</option>
+                <option value="__unassigned__">Tarjetas sin responsable</option>
                 {data.people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -321,6 +374,14 @@ function App() {
               <button className="btn" onClick={() => setCompact(!compact)}>
                 {compact ? "Vista normal" : "Vista compacta"}
               </button>
+              {admin && board.type === "SECONDARY" && (
+                <button
+                  className="btn"
+                  onClick={() => setModal({ kind: "project-analysis" })}
+                >
+                  Analizar proyecto
+                </button>
+              )}
               {admin && (
                 <button
                   className="btn primary"
@@ -334,6 +395,43 @@ function App() {
               )}
             </div>
           </div>
+          {board.type === "SECONDARY" && board.jira && (
+            <section
+              className="project-relations"
+              aria-label="Actividad general relacionada"
+            >
+              <strong>JIRA {board.jira}</strong>
+              {data.boards
+                .filter((b) => b.type !== "SECONDARY")
+                .flatMap((b) =>
+                  b.allCards
+                    .filter(
+                      (c) =>
+                        !c.archivedAt &&
+                        c.jira?.trim().toUpperCase() ===
+                          board.jira.trim().toUpperCase(),
+                    )
+                    .map((c) => (
+                      <button
+                        key={c.id}
+                        className="btn"
+                        onClick={() => {
+                          setActive(b.id);
+                          setModal({
+                            kind: "detail",
+                            card: c,
+                            col: b.columns.find((x) => x.id === c.columnId),
+                          });
+                          setFilters(emptyFilters);
+                          setQuery("");
+                        }}
+                      >
+                        Actividad general: {c.name} · {b.name}
+                      </button>
+                    )),
+                )}
+            </section>
+          )}
           <div
             ref={panel}
             className={"panel " + (compact ? "compact" : "")}
@@ -397,35 +495,7 @@ function App() {
                                       e,
                                       panel.current,
                                       (id, columnId, before, laneId) =>
-                                        run(async () => {
-                                          if (admin && laneId !== t.lane)
-                                            await api(
-                                              "/boards/" +
-                                                board.id +
-                                                "/cards/" +
-                                                id,
-                                              "PUT",
-                                              {
-                                                name: t.name,
-                                                description: t.desc,
-                                                jira: t.jira || null,
-                                                totalHours: t.totalHours,
-                                                columnId,
-                                                laneId,
-                                                version: t.version,
-                                                assignments: t.links.map(
-                                                  (a) => ({
-                                                    personId: a.id,
-                                                    hours: a.hours,
-                                                    dueDate: a.date || null,
-                                                  }),
-                                                ),
-                                                clientIds: t.clients,
-                                              },
-                                            );
-                                          else await move(t, columnId);
-                                          await refresh();
-                                        }),
+                                        requestMove(t, columnId, laneId),
                                     )
                                 : undefined
                             }
@@ -490,7 +560,12 @@ function App() {
             run(async () => {
               const result = await api("/boards", "POST", {
                 name: b.name,
-                columns: b.columns.map((c) => c.name),
+                type: b.type,
+                jira: b.jira,
+                columns: b.columns.map((c) => ({
+                  name: c.name,
+                  stageType: c.stageType || "OTHER",
+                })),
                 lanes: b.lanes.map((l) => l.name),
               });
               await refresh();
@@ -537,21 +612,91 @@ function App() {
             setModal({
               kind: "card",
               col: modal.col,
-              card: typeof personId === "string"
-                ? {
-                    ...modal.card,
-                    links: [
-                      { id: personId, date: "", hours: modal.card.totalHours },
-                    ],
-                  }
-                : modal.card,
+              card:
+                typeof personId === "string"
+                  ? {
+                      ...modal.card,
+                      links: [
+                        {
+                          id: personId,
+                          date: "",
+                          hours: modal.card.totalHours,
+                        },
+                      ],
+                    }
+                  : modal.card,
             })
           }
+          onMove={requestMove}
+          relatedBoards={data.boards.filter(
+            (b) =>
+              b.id !== board.id &&
+              b.type === "SECONDARY" &&
+              b.jira &&
+              b.jira.trim().toUpperCase() ===
+                (modal.card.jira || "").trim().toUpperCase(),
+          )}
+          goBoard={(id) => {
+            setActive(id);
+            setFilters(emptyFilters);
+            setQuery("");
+            close();
+          }}
         />
       )}
       {modal?.kind === "flow" && (
         <Dialog large title="Flujo acumulado" close={close}>
           <Flow board={board} now={Date.now()} />
+        </Dialog>
+      )}
+      {modal?.kind === "project-analysis" && (
+        <ProjectAnalysis board={board} run={run} close={close} />
+      )}
+      {pendingMove && (
+        <Dialog
+          title="Responsables al cambiar de etapa"
+          close={() => setPendingMove(null)}
+        >
+          <p>
+            Vas a mover <strong>{pendingMove.card.name}</strong> a{" "}
+            <strong>
+              {board.columns.find((c) => c.id === pendingMove.columnId)?.name}
+            </strong>
+            . ¿Quieres limpiar los responsables?
+          </p>
+          <p>
+            Las fechas y cumplimientos quedan pendientes de definir para la
+            nueva etapa. El historial conserva la asignación anterior.
+          </p>
+          <div className="actions move-actions">
+            {[
+              [true, "Sí, limpiar responsables"],
+              [false, "No, conservar responsables"],
+            ].map(([clear, label]) => (
+              <button
+                key={label}
+                className="btn"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    if (pendingMove.saveArgs)
+                      await save(...pendingMove.saveArgs, clear);
+                    else
+                      await move(
+                        pendingMove.card,
+                        pendingMove.columnId,
+                        pendingMove.laneId,
+                        clear,
+                      );
+                    setPendingMove(null);
+                    close();
+                  })
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </Dialog>
       )}
       {modal?.kind === "directory" && (
@@ -725,6 +870,9 @@ function Detail({
   close,
   refresh,
   onEdit,
+  onMove,
+  relatedBoards,
+  goBoard,
 }) {
   const [tab, setTab] = useState("history"),
     [note, setNote] = useState(""),
@@ -789,19 +937,13 @@ function Detail({
             className="row sectiongap"
             onSubmit={(e) => {
               e.preventDefault();
-              run(async () => {
-                await api("/cards/" + card.id + "/move", "POST", {
-                  columnId: column,
-                  version: card.version,
-                });
-                await refresh();
-                close();
-              });
+              onMove(card, column);
             }}
           >
             <label>
               Etapa
               <select
+                aria-label="Etapa"
                 value={column}
                 onChange={(e) => setColumn(e.target.value)}
               >
@@ -815,6 +957,16 @@ function Detail({
             <button className="btn">Mover tarjeta</button>
           </form>
         </>
+      )}
+      {!!relatedBoards?.length && (
+        <section className="sectiongap">
+          <h3>Detalle del proyecto · JIRA {card.jira}</h3>
+          {relatedBoards.map((b) => (
+            <button className="btn" key={b.id} onClick={() => goBoard(b.id)}>
+              {b.name}
+            </button>
+          ))}
+        </section>
       )}
       {admin &&
         card.links.map((a) => (
@@ -879,8 +1031,141 @@ function Detail({
     </Dialog>
   );
 }
+function ProjectAnalysis({ board, close }) {
+  const [report, setReport] = useState(null),
+    [loading, setLoading] = useState(true),
+    [failure, setFailure] = useState("");
+  useEffect(() => {
+    let active = true;
+    api("/boards/" + board.id + "/analyze", "POST", {})
+      .then((result) => {
+        if (active) setReport(result);
+      })
+      .catch((e) => {
+        if (active) setFailure(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [board.id]);
+  return (
+    <Dialog large title={"Análisis del proyecto · " + board.name} close={close}>
+      {loading && (
+        <p role="status">Analizando tareas, compromisos e historial…</p>
+      )}
+      {failure && <p role="alert">{failure}</p>}
+      {report && (
+        <>
+          <div className="project-metrics">
+            <div>
+              <strong>
+                {report.progress == null ? "Sin tareas" : report.progress + "%"}
+              </strong>
+              <span>Avance confirmado</span>
+            </div>
+            <div>
+              <strong>
+                {report.doneCards}/{report.totalCards}
+              </strong>
+              <span>Tareas terminadas</span>
+            </div>
+            <div>
+              <strong>{report.blockedCards}</strong>
+              <span>Bloqueadas</span>
+            </div>
+            <div>
+              <strong>{report.overdueCards}</strong>
+              <span>Con compromisos vencidos</span>
+            </div>
+          </div>
+          <p>
+            {report.basis}. No se estima avance parcial de una tarea en
+            desarrollo.
+          </p>
+          {!!report.unknownStages && (
+            <p role="status">
+              Configura el significado de {report.unknownStages} etapas de
+              tareas para completar la medición.
+            </p>
+          )}
+          <p className="muted">
+            Instantánea: {new Date(report.generatedAt).toLocaleString()}. Las
+            notas son evidencia pendiente de validación; el riesgo es una
+            estimación y no garantiza cumplimiento.
+          </p>
+          <h3>{report.aiUsed ? report.pattern : "Métricas del tablero"}</h3>
+          <p className="whitespace-pre-wrap analysis-text">{report.analysis}</p>
+          <DataTable
+            label="Tareas del proyecto"
+            rows={report.cards}
+            searchText={(c) =>
+              [
+                c.name,
+                c.jira,
+                c.column,
+                ...c.signals,
+                ...c.assignments.map((a) => a.name),
+              ].join(" ")
+            }
+            columns={[
+              {
+                key: "name",
+                title: "Tarea",
+                render: (c) => (
+                  <>
+                    <strong>{c.jira}</strong> {c.name}
+                  </>
+                ),
+              },
+              {
+                key: "stage",
+                title: "Etapa",
+                render: (c) => (
+                  <>
+                    {c.column}
+                    <small className="block">{stageLabels[c.stageType]}</small>
+                  </>
+                ),
+              },
+              {
+                key: "age",
+                title: "Días en etapa",
+                render: (c) => c.stageDays,
+              },
+              {
+                key: "assignments",
+                title: "Responsables y compromisos",
+                render: (c) =>
+                  c.assignments
+                    .map(
+                      (a) =>
+                        `${a.name}: ${a.dueDate || "Sin fecha"}${a.overdue ? " · Vencido" : ""}`,
+                    )
+                    .join("; ") || "Sin responsable",
+              },
+              {
+                key: "risk",
+                title: "Señales",
+                render: (c) =>
+                  c.signals.join("; ") || "Sin alertas deterministas",
+              },
+            ]}
+          />
+        </>
+      )}
+    </Dialog>
+  );
+}
 function Directory({ type, data, admin, run, close, refresh, select }) {
-  const [tableState, setTableState] = useState({ query: "", page: 0, size: 10, descending: false });
+  const [tableState, setTableState] = useState({
+    query: "",
+    page: 0,
+    size: 10,
+    descending: false,
+  });
   const [selected, setSelected] = useState(null),
     [editing, setEditing] = useState(null);
   const items = data[type];
@@ -1007,17 +1292,88 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
       )}
       <DataTable
         label={type === "people" ? "Responsables" : "Clientes"}
-        rows={items.filter(item => !item.archivedAt)}
-        value={tableState} onChange={setTableState}
-        searchText={item => [item.name, ...(item.specialities || []).map(s => data.clients.find(c => c.id === s.clientId)?.name || "")].join(" ")}
+        rows={items.filter((item) => !item.archivedAt)}
+        value={tableState}
+        onChange={setTableState}
+        searchText={(item) =>
+          [
+            item.name,
+            ...(item.specialities || []).map(
+              (s) => data.clients.find((c) => c.id === s.clientId)?.name || "",
+            ),
+          ].join(" ")
+        }
         columns={[
-          { key: "name", title: "Nombre", render: item => <button className="table-name" onClick={() => setSelected(item)}>{item.name}</button> },
-          ...(type === "people" ? [
-            { key: "capacity", title: "Capacidad semanal", render: item => item.weeklyHours == null ? "Sin definir" : hoursText(item.weeklyHours) },
-            { key: "clients", title: "Especialización", render: item => (item.specialities || []).map(s => data.clients.find(c => c.id === s.clientId)?.name).filter(Boolean).join(", ") || "Sin especialización" },
-          ] : []),
-          { key: "cards", title: "Tarjetas activas", render: item => data.boards.reduce((count, b) => count + b.allCards.filter(c => !c.archivedAt && (type === "people" ? c.links.some(a => a.id === item.id) : c.clients.includes(item.id))).length, 0) },
-          { key: "actions", title: "Acciones", render: item => <div className="row"><button className="btn" onClick={() => setSelected(item)}>Ver tarjetas</button>{admin && <button className="btn" aria-label={"Editar " + item.name} onClick={() => setEditing(item)}>Editar</button>}</div> },
+          {
+            key: "name",
+            title: "Nombre",
+            render: (item) => (
+              <button className="table-name" onClick={() => setSelected(item)}>
+                {item.name}
+              </button>
+            ),
+          },
+          ...(type === "people"
+            ? [
+                {
+                  key: "capacity",
+                  title: "Capacidad semanal",
+                  render: (item) =>
+                    item.weeklyHours == null
+                      ? "Sin definir"
+                      : hoursText(item.weeklyHours),
+                },
+                {
+                  key: "clients",
+                  title: "Especialización",
+                  render: (item) =>
+                    (item.specialities || [])
+                      .map(
+                        (s) =>
+                          data.clients.find((c) => c.id === s.clientId)?.name,
+                      )
+                      .filter(Boolean)
+                      .join(", ") || "Sin especialización",
+                },
+              ]
+            : []),
+          {
+            key: "cards",
+            title: "Tarjetas activas",
+            render: (item) =>
+              data.boards.reduce(
+                (count, b) =>
+                  count +
+                  b.allCards.filter(
+                    (c) =>
+                      !c.archivedAt &&
+                      (type === "people"
+                        ? c.links.some((a) => a.id === item.id)
+                        : c.clients.includes(item.id)),
+                  ).length,
+                0,
+              ),
+          },
+          {
+            key: "actions",
+            title: "Acciones",
+            render: (item) => (
+              <div className="row">
+                <button className="btn" onClick={() => setSelected(item)}>
+                  Ver tarjetas
+                </button>
+                {admin && (
+                  <button
+                    className="btn"
+                    aria-label={"Editar " + item.name}
+                    onClick={() => setEditing(item)}
+                  >
+                    Editar
+                  </button>
+                )}
+              </div>
+            ),
+          },
         ]}
       />
       {selected && (
@@ -1061,6 +1417,7 @@ function Structure({ modal, board, run, close, refresh }) {
             if (c) {
               await api("/admin/structure/columns/" + c.id, "PATCH", {
                 name: f.get("name"),
+                stageType: f.get("stageType"),
               });
               await api("/columns/" + c.id + "/wip", "PUT", {
                 wipLimit: f.get("limit") === "" ? null : Number(f.get("limit")),
@@ -1068,12 +1425,20 @@ function Structure({ modal, board, run, close, refresh }) {
             } else if (modal.kind === "boardsettings")
               await api("/admin/structure/boards/" + board.id, "PATCH", {
                 name: f.get("name"),
+                type: f.get("boardType"),
+                jira: f.get("boardJira"),
               });
             else
               await api(
                 "/admin/boards/" + board.id + "/" + modal.type,
                 "POST",
-                { name: f.get("name"), color: 0 },
+                {
+                  name: f.get("name"),
+                  color: 0,
+                  ...(modal.type === "columns"
+                    ? { stageType: f.get("stageType") }
+                    : {}),
+                },
               );
             close();
             await refresh();
@@ -1090,6 +1455,15 @@ function Structure({ modal, board, run, close, refresh }) {
             }
           />
         </label>
+        {modal.kind === "boardsettings" && (
+          <BoardFields
+            defaultType={board.type || "PRIMARY"}
+            defaultJira={board.jira || ""}
+          />
+        )}
+        {(c || modal.type === "columns") && (
+          <StageSelect defaultValue={c?.stageType || "OTHER"} />
+        )}
         {c && (
           <label>
             Límite WIP
@@ -1223,7 +1597,13 @@ function ArchivePanel({ data, run, close, refresh }) {
   const [destinations, setDestinations] = useState({});
   const [archive, setArchive] = useState(null);
   useEffect(() => {
-    api("/admin/archive").then(setArchive).catch(error => run(async () => { throw error; }));
+    api("/admin/archive")
+      .then(setArchive)
+      .catch((error) =>
+        run(async () => {
+          throw error;
+        }),
+      );
   }, []);
   return (
     <Dialog wide title="Archivo" close={close}>
@@ -1332,241 +1712,312 @@ function Administration({ run, close, refresh, data }) {
     [preview, setPreview] = useState(null),
     [message, setMessage] = useState("");
   useEffect(() => {
-    Promise.all([
-      api("/admin/users"),
-      api("/admin/import"),
-      api("/admin/ai"),
-    ]).then(([u, i, a]) => {
-      setUsers(u);
-      setAvailable(i.available);
-      setBudget(a);
-    }).catch(error => setMessage(error.message));
+    Promise.all([api("/admin/users"), api("/admin/import"), api("/admin/ai")])
+      .then(([u, i, a]) => {
+        setUsers(u);
+        setAvailable(i.available);
+        setBudget(a);
+      })
+      .catch((error) => setMessage(error.message));
   }, []);
   return (
     <Dialog large title="Administración" close={close}>
       <nav className="settings-tabs" aria-label="Operaciones de administración">
-        {[["accounts","Cuentas"],["automation","Automatización"],["import","Importación"],["ai","Asistencia IA"]].map(([id,title])=>
-          <button type="button" key={id} className={"btn "+(section===id?"primary":"")} aria-pressed={section===id} onClick={()=>{setSection(id);setMessage("");}}>{title}</button>
-        )}
-      </nav>
-      <section className="settings-section" hidden={section!=="accounts"}>
-      <h3>Cuentas</h3>
-      <DataTable label="Cuentas" rows={users} searchText={u=>[u.name,u.username,u.role].join(" ")} columns={[
-        {key:"name",title:"Nombre",render:u=>u.name},
-        {key:"username",title:"Usuario",render:u=>u.username},
-        {key:"role",title:"Rol",render:u=>u.id==="initial-admin"||u.id==="initial-service"?u.role:<select aria-label={"Rol de "+u.name} value={u.role} onChange={e=>{const role=e.target.value;run(async()=>{await api("/admin/users/"+u.id,"PATCH",{role});setUsers(await api("/admin/users"));});}}><option value="DOCUMENTATION">Documentación</option><option value="ADMIN">Administrador</option></select>},
-        {key:"status",title:"Estado",render:u=>u.active?"Activa":"Inactiva"},
-        {key:"actions",title:"Acciones",render:u=>u.id!=="initial-admin"&&u.id!=="initial-service"?<button className="btn" onClick={()=>run(async()=>{await api("/admin/users/"+u.id,"PATCH",{active:!u.active});setUsers(await api("/admin/users"));})}>{u.active?"Desactivar":"Activar"}</button>:null},
-      ]}/>
-      <form
-        className="adminform"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          const form = e.currentTarget;
-          run(async () => {
-            await api("/admin/users", "POST", {
-              username: f.get("username"),
-              name: f.get("name"),
-              password: f.get("password"),
-              role: f.get("role"),
-              personId: f.get("personId") || null,
-            });
-            setUsers(await api("/admin/users"));
-            form.reset();
-          });
-        }}
-      >
-        <label>
-          Nombre
-          <input name="name" required />
-        </label>
-        <label>
-          Usuario
-          <input name="username" required pattern="[a-z0-9._-]{3,80}" />
-        </label>
-        <label>
-          Contraseña temporal
-          <input
-            name="password"
-            type="password"
-            minLength="12"
-            required
-            autoComplete="new-password"
-          />
-        </label>
-        <label>
-          Rol
-          <select name="role">
-            <option value="DOCUMENTATION">Documentación</option>
-            <option value="ADMIN">Administrador</option>
-          </select>
-        </label>
-        <label>
-          Responsable vinculado
-          <select name="personId">
-            <option value="">Sin vincular</option>
-            {data.people
-              .filter((p) => !p.archivedAt)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <button className="btn primary">Crear cuenta</button>
-      </form>
-      </section><section className="settings-section" hidden={section!=="automation"}>
-      <h3>Token de Automatización</h3>
-      <div className="row">
-        <button
-          className="btn"
-          onClick={() =>
-            run(async () =>
-              setToken((await api("/admin/service-token", "POST", {})).token),
-            )
-          }
-        >
-          Emitir o reemplazar token
-        </button>
-        <button
-          className="btn"
-          onClick={() =>
-            run(async () => {
-              await api("/admin/service-token", "DELETE");
-              setToken("");
-              setMessage("Token revocado");
-            })
-          }
-        >
-          Revocar
-        </button>
-      </div>
-      {token && (
-        <label>
-          Guarda este secreto ahora
-          <input readOnly value={token} onFocus={(e) => e.target.select()} />
-        </label>
-      )}
-      </section><section className="settings-section" hidden={section!=="import"}>
-      <h3>Importación inicial</h3>
-      <p>
-        {available
-          ? "Selecciona una copia JSON. Se importará después de revisar los totales."
-          : "La instalación ya contiene datos. Importación deshabilitada."}
-      </p>
-      {available && (
-        <>
-          <input
-            aria-label="Copia JSON"
-            type="file"
-            accept=".json"
-            onChange={async (e) => {
-              const f = e.target.files[0];
-              if (!f) return;
-              try {
-                const json = JSON.parse(await f.text());
-                setPreview(json);
-              } catch {
-                setMessage("Archivo no válido");
-              }
+        {[
+          ["accounts", "Cuentas"],
+          ["automation", "Automatización"],
+          ["import", "Importación"],
+          ["ai", "Asistencia IA"],
+        ].map(([id, title]) => (
+          <button
+            type="button"
+            key={id}
+            className={"btn " + (section === id ? "primary" : "")}
+            aria-pressed={section === id}
+            onClick={() => {
+              setSection(id);
+              setMessage("");
             }}
-          />
-          {preview && (
-            <div className="notice">
-              <p>
-                {preview.boards?.length || 0} tableros ·{" "}
-                {preview.people?.length || 0} responsables ·{" "}
-                {preview.clients?.length || 0} clientes
-              </p>
-              <button
-                className="btn primary"
-                onClick={() =>
-                  run(async () => {
-                    const result = await api("/admin/import", "POST", preview);
-                    setAvailable(false);
-                    setMessage(
-                      "Importación completada: " + result.cards + " tarjetas",
-                    );
-                    await refresh();
-                  })
-                }
-              >
-                Confirmar importación
-              </button>
-            </div>
-          )}
-        </>
-      )}
-      </section><section className="settings-section" hidden={section!=="ai"}>
-      <h3>Asistencia agéntica</h3>
-      {budget && (
+          >
+            {title}
+          </button>
+        ))}
+      </nav>
+      <section className="settings-section" hidden={section !== "accounts"}>
+        <h3>Cuentas</h3>
+        <DataTable
+          label="Cuentas"
+          rows={users}
+          searchText={(u) => [u.name, u.username, u.role].join(" ")}
+          columns={[
+            { key: "name", title: "Nombre", render: (u) => u.name },
+            { key: "username", title: "Usuario", render: (u) => u.username },
+            {
+              key: "role",
+              title: "Rol",
+              render: (u) =>
+                u.id === "initial-admin" || u.id === "initial-service" ? (
+                  u.role
+                ) : (
+                  <select
+                    aria-label={"Rol de " + u.name}
+                    value={u.role}
+                    onChange={(e) => {
+                      const role = e.target.value;
+                      run(async () => {
+                        await api("/admin/users/" + u.id, "PATCH", { role });
+                        setUsers(await api("/admin/users"));
+                      });
+                    }}
+                  >
+                    <option value="DOCUMENTATION">Documentación</option>
+                    <option value="ADMIN">Administrador</option>
+                  </select>
+                ),
+            },
+            {
+              key: "status",
+              title: "Estado",
+              render: (u) => (u.active ? "Activa" : "Inactiva"),
+            },
+            {
+              key: "actions",
+              title: "Acciones",
+              render: (u) =>
+                u.id !== "initial-admin" && u.id !== "initial-service" ? (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      run(async () => {
+                        await api("/admin/users/" + u.id, "PATCH", {
+                          active: !u.active,
+                        });
+                        setUsers(await api("/admin/users"));
+                      })
+                    }
+                  >
+                    {u.active ? "Desactivar" : "Activar"}
+                  </button>
+                ) : null,
+            },
+          ]}
+        />
         <form
           className="adminform"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
+            const form = e.currentTarget;
             run(async () => {
-              const result = await api("/admin/ai", "PUT", {
-                enabled: f.get("enabled") === "on",
-                provider: f.get("provider"),
-                model: f.get("model"),
-                remainingCalls: Number(f.get("calls")),
-                maxOutputTokens: Number(f.get("tokens")),
+              await api("/admin/users", "POST", {
+                username: f.get("username"),
+                name: f.get("name"),
+                password: f.get("password"),
+                role: f.get("role"),
+                personId: f.get("personId") || null,
               });
-              setBudget(result);
-              setMessage("Configuración guardada");
+              setUsers(await api("/admin/users"));
+              form.reset();
             });
           }}
         >
-          <label className="checkrow">
-            <input
-              name="enabled"
-              type="checkbox"
-              defaultChecked={budget.enabled}
-            />
-            Habilitar con cuota gratuita o créditos verificados
+          <label>
+            Nombre
+            <input name="name" required />
           </label>
           <label>
-            Proveedor
-            <select name="provider" defaultValue={budget.provider}>
-              <option value="openai">OpenAI</option>
-              <option value="google">Gemini</option>
+            Usuario
+            <input name="username" required pattern="[a-z0-9._-]{3,80}" />
+          </label>
+          <label>
+            Contraseña temporal
+            <input
+              name="password"
+              type="password"
+              minLength="12"
+              required
+              autoComplete="new-password"
+            />
+          </label>
+          <label>
+            Rol
+            <select name="role">
+              <option value="DOCUMENTATION">Documentación</option>
+              <option value="ADMIN">Administrador</option>
             </select>
           </label>
           <label>
-            Modelo
-            <input name="model" required defaultValue={budget.model} />
+            Responsable vinculado
+            <select name="personId">
+              <option value="">Sin vincular</option>
+              {data.people
+                .filter((p) => !p.archivedAt)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
           </label>
-          <label>
-            Llamadas autorizadas
-            <input
-              name="calls"
-              type="number"
-              min="0"
-              max="1000"
-              required
-              defaultValue={budget.remainingCalls}
-            />
-          </label>
-          <label>
-            Máximo de tokens de respuesta
-            <input
-              name="tokens"
-              type="number"
-              min="64"
-              max="2000"
-              defaultValue={budget.maxOutputTokens}
-            />
-          </label>
-          <p>
-            Verifica créditos y límites del proveedor antes de habilitar. Las
-            claves se configuran en el servidor.
-          </p>
-          <button className="btn primary">Guardar configuración</button>
+          <button className="btn primary">Crear cuenta</button>
         </form>
-      )}
+      </section>
+      <section className="settings-section" hidden={section !== "automation"}>
+        <h3>Token de Automatización</h3>
+        <div className="row">
+          <button
+            className="btn"
+            onClick={() =>
+              run(async () =>
+                setToken((await api("/admin/service-token", "POST", {})).token),
+              )
+            }
+          >
+            Emitir o reemplazar token
+          </button>
+          <button
+            className="btn"
+            onClick={() =>
+              run(async () => {
+                await api("/admin/service-token", "DELETE");
+                setToken("");
+                setMessage("Token revocado");
+              })
+            }
+          >
+            Revocar
+          </button>
+        </div>
+        {token && (
+          <label>
+            Guarda este secreto ahora
+            <input readOnly value={token} onFocus={(e) => e.target.select()} />
+          </label>
+        )}
+      </section>
+      <section className="settings-section" hidden={section !== "import"}>
+        <h3>Importación inicial</h3>
+        <p>
+          {available
+            ? "Selecciona una copia JSON. Se importará después de revisar los totales."
+            : "La instalación ya contiene datos. Importación deshabilitada."}
+        </p>
+        {available && (
+          <>
+            <input
+              aria-label="Copia JSON"
+              type="file"
+              accept=".json"
+              onChange={async (e) => {
+                const f = e.target.files[0];
+                if (!f) return;
+                try {
+                  const json = JSON.parse(await f.text());
+                  setPreview(json);
+                } catch {
+                  setMessage("Archivo no válido");
+                }
+              }}
+            />
+            {preview && (
+              <div className="notice">
+                <p>
+                  {preview.boards?.length || 0} tableros ·{" "}
+                  {preview.people?.length || 0} responsables ·{" "}
+                  {preview.clients?.length || 0} clientes
+                </p>
+                <button
+                  className="btn primary"
+                  onClick={() =>
+                    run(async () => {
+                      const result = await api(
+                        "/admin/import",
+                        "POST",
+                        preview,
+                      );
+                      setAvailable(false);
+                      setMessage(
+                        "Importación completada: " + result.cards + " tarjetas",
+                      );
+                      await refresh();
+                    })
+                  }
+                >
+                  Confirmar importación
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      <section className="settings-section" hidden={section !== "ai"}>
+        <h3>Asistencia agéntica</h3>
+        {budget && (
+          <form
+            className="adminform"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              run(async () => {
+                const result = await api("/admin/ai", "PUT", {
+                  enabled: f.get("enabled") === "on",
+                  provider: f.get("provider"),
+                  model: f.get("model"),
+                  remainingCalls: Number(f.get("calls")),
+                  maxOutputTokens: Number(f.get("tokens")),
+                });
+                setBudget(result);
+                setMessage("Configuración guardada");
+              });
+            }}
+          >
+            <label className="checkrow">
+              <input
+                name="enabled"
+                type="checkbox"
+                defaultChecked={budget.enabled}
+              />
+              Habilitar con cuota gratuita o créditos verificados
+            </label>
+            <label>
+              Proveedor
+              <select name="provider" defaultValue={budget.provider}>
+                <option value="openai">OpenAI</option>
+                <option value="google">Gemini</option>
+              </select>
+            </label>
+            <label>
+              Modelo
+              <input name="model" required defaultValue={budget.model} />
+            </label>
+            <label>
+              Llamadas autorizadas
+              <input
+                name="calls"
+                type="number"
+                min="0"
+                max="1000"
+                required
+                defaultValue={budget.remainingCalls}
+              />
+            </label>
+            <label>
+              Máximo de tokens de respuesta
+              <input
+                name="tokens"
+                type="number"
+                min="64"
+                max="2000"
+                defaultValue={budget.maxOutputTokens}
+              />
+            </label>
+            <p>
+              Verifica créditos y límites del proveedor antes de habilitar. Las
+              claves se configuran en el servidor.
+            </p>
+            <button className="btn primary">Guardar configuración</button>
+          </form>
+        )}
       </section>
       {message && <p role="status">{message}</p>}
     </Dialog>

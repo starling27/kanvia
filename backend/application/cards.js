@@ -1,5 +1,5 @@
 const { z } = require("zod");
-const {cardInput, versionInput, error}=require("../domain/card");
+const { cardInput, versionInput, error } = require("../domain/card");
 async function lockColumns(tx, ids) {
   for (const id of [...new Set(ids)].sort()) {
     await tx.$queryRaw`SELECT id FROM "Column" WHERE id = ${id} FOR UPDATE`;
@@ -170,7 +170,12 @@ async function saveCard(prisma, user, boardId, id, raw) {
 }
 async function moveCard(prisma, user, id, raw) {
   const input = z
-    .object({ columnId: z.string(), version: versionInput })
+    .object({
+      columnId: z.string(),
+      version: versionInput,
+      clearAssignees: z.boolean().default(false),
+      laneId: z.string().optional(),
+    })
     .strict()
     .parse(raw);
   return prisma.$transaction(async (tx) => {
@@ -194,16 +199,33 @@ async function moveCard(prisma, user, id, raw) {
       },
     });
     if (!target) throw error(400, "Destino inválido");
+    if (input.laneId && input.laneId !== card.laneId) {
+      writer(user);
+      if (
+        !(await tx.lane.findFirst({
+          where: { id: input.laneId, boardId: card.boardId, archivedAt: null },
+        }))
+      )
+        throw error(400, "Carril inválido");
+    }
     const result = await tx.card.updateMany({
       where: { id, version: input.version, archivedAt: null },
-      data: { columnId: target.id, version: { increment: 1 } },
+      data: {
+        columnId: target.id,
+        laneId: input.laneId || card.laneId,
+        version: { increment: 1 },
+      },
     });
     if (!result.count) throw error(409, "La tarjeta fue actualizada");
-    if (card.columnId !== target.id)
-      await tx.assignment.updateMany({
-        where: { cardId: id },
-        data: { dueDate: null },
-      });
+    if (card.columnId !== target.id) {
+      if (input.clearAssignees)
+        await tx.assignment.deleteMany({ where: { cardId: id } });
+      else
+        await tx.assignment.updateMany({
+          where: { cardId: id },
+          data: { dueDate: null, completedAt: null, completedBy: null },
+        });
+    }
     const current = await tx.card.findUniqueOrThrow({ where: { id } });
     await event(tx, current, user.id, "MOVED");
     await reconcile(tx, [card.columnId, target.id]);

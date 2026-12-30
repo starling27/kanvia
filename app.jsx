@@ -8,6 +8,7 @@ import {
 import { Age, Timeline, Flow } from "./analytics";
 import { ChartArea, History } from "lucide-react";
 import { recordChanges } from "./history";
+import { BoardFields, StageSelect } from "./frontend/BoardFields";
 import React, {
   useState as state,
   useRef as ref,
@@ -477,6 +478,7 @@ function ManageLanes({ board, save, close }) {
   );
 }
 function NewBoard({ data, save, close }) {
+  const [type,setType]=state("PRIMARY"), [jira,setJira]=state("");
   const [lanes, setLanes] = state(defaultLanes);
   const [name, set] = state(""),
     [columns, change] = state(() =>
@@ -509,6 +511,8 @@ function NewBoard({ data, save, close }) {
             return err("Usa nombres distintos para las columnas.");
           save({
             name: name.trim(),
+            type,
+            jira: jira.trim().toUpperCase() || null,
             id: uid(),
             lanes: cleanLanes(lanes),
             columns: columns.map((c) => ({ ...c, name: c.name.trim() })),
@@ -526,6 +530,10 @@ function NewBoard({ data, save, close }) {
             onChange={(e) => set(e.target.value)}
           />
         </label>
+        <BoardFields type={type} jira={jira} onJira={e=>setJira(e.target.value)} onType={e=>{
+          setType(e.target.value);
+          if(e.target.value === "SECONDARY") change(["Por iniciar","En desarrollo","Bloqueado","Terminado"].map((name,i)=>({id:uid(),name,color:i,cards:[],stageType:["BACKLOG","IN_PROGRESS","BLOCKED","DONE"][i]})));
+        }} />
         <div className="label">Columnas</div>
         <div ref={container}>
           {columns.map((c, i) => (
@@ -565,6 +573,7 @@ function NewBoard({ data, save, close }) {
             </div>
           ))}
         </div>
+        {columns.map((c,i)=><StageSelect key={c.id} label={"Significado de columna "+(i+1)} value={c.stageType || "OTHER"} onChange={e=>change(columns.map(x=>x.id===c.id?{...x,stageType:e.target.value}:x))} />)}
         <button
           type="button"
           className="link"

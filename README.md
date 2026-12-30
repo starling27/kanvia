@@ -29,6 +29,16 @@ En Render, configura INITIAL_ADMIN_PASSWORD como secreto inicial. Se utiliza sol
 
 Los porcentajes usan las horas totales de la tarjeta. Las fechas pertenecen a la etapa actual y quedan vacías después de un cambio de columna. Las tarjetas sin responsables están permitidas en cualquier columna. El historial conserva las asignaciones anteriores, el autor y los cambios.
 
+## Tableros principales y secundarios
+
+Al crear un tablero se elige Principal (daily del equipo) o Secundario (detalle técnico del proyecto). El JIRA opcional del tablero enlaza con las tarjetas generales del mismo código. La interfaz permite navegar entre la tarjeta general y el tablero técnico. El código se normaliza a mayúsculas; los tableros existentes conservan sus datos y pasan a ser principales.
+
+Los secundarios se crean con Por iniciar, En desarrollo, Bloqueado y Terminado. Cada columna tiene un significado configurable independiente del nombre y del orden. Al configurar un tablero existente como secundario, clasifica sus etapas para medir el avance. No se imponen responsables por columna: se admite que una tarea esté sin asignar en cualquier etapa.
+
+El botón Analizar proyecto muestra métricas y ejecuta diagnóstico y reflexión con rúbrica cuando la IA tiene configuración y al menos dos llamadas disponibles. El porcentaje corresponde a horas de tareas terminadas frente al total; si falta alguna estimación usa conteo de tareas y lo indica. El informe usa notas, fechas por etapa, bloqueos, historial y días naturales; no inventa porcentajes parciales ni garantiza fechas de entrega. Las tarjetas archivadas se excluyen del alcance vigente. Cambiar el alcance puede cambiar el porcentaje.
+
+Al mover una tarjeta con responsables a otra etapa, la interfaz pregunta si se limpian o se conservan. Las fechas y cumplimientos se reinician para la etapa nueva; la línea de tiempo conserva lo anterior. Cerrar la pregunta con la X cancela el movimiento. El filtro Tarjetas sin responsable se combina con búsqueda y cliente.
+
 ## Concurrencia y archivo
 
 Cada edición o movimiento incluye la versión conocida de la tarjeta. Una versión obsoleta recibe HTTP 409 y conserva el borrador abierto en la interfaz. Los cambios aceptados registran el evento en la misma transacción. Las notas se añaden independientemente.

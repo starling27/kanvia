@@ -1,5 +1,6 @@
 const express = require("express");
 const { z } = require("zod");
+const { boardType, stageType, jira } = require("./domain/board");
 const {
   saveCard,
   moveCard,
@@ -23,35 +24,51 @@ module.exports = (prisma) => {
       const body = z
         .object({
           name: z.string().trim().min(1).max(90),
-          columns: z.array(z.string().trim().min(1).max(90)).min(1),
+          type: boardType.default("PRIMARY"),
+          jira: jira.optional(),
+          columns: z
+            .array(
+              z.union([
+                z.string().trim().min(1).max(90),
+                z
+                  .object({
+                    name: z.string().trim().min(1).max(90),
+                    stageType: stageType.default("OTHER"),
+                  })
+                  .strict(),
+              ]),
+            )
+            .min(1),
           lanes: z.array(z.string().trim().min(1).max(55)).min(1),
         })
         .strict()
         .parse(req.body);
-      res
-        .status(201)
-        .json(
-          await prisma.board.create({
-            data: {
-              name: body.name,
-              columns: {
-                create: body.columns.map((name, position) => ({
-                  name,
-                  position,
-                  color: position % 8,
-                })),
-              },
-              lanes: {
-                create: body.lanes.map((name, position) => ({
-                  name,
-                  position,
-                  color: position % 8,
-                })),
-              },
+      res.status(201).json(
+        await prisma.board.create({
+          data: {
+            name: body.name,
+            type: body.type,
+            jira: body.jira || null,
+            columns: {
+              create: body.columns.map((column, position) => ({
+                name: typeof column === "string" ? column : column.name,
+                stageType:
+                  typeof column === "string" ? "OTHER" : column.stageType,
+                position,
+                color: position % 8,
+              })),
             },
-            include: { columns: true, lanes: true },
-          }),
-        );
+            lanes: {
+              create: body.lanes.map((name, position) => ({
+                name,
+                position,
+                color: position % 8,
+              })),
+            },
+          },
+          include: { columns: true, lanes: true },
+        }),
+      );
     }),
   );
   router.post(
