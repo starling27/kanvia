@@ -24,7 +24,7 @@ async function api(path, method = "GET", body) {
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const result = response.status === 204 ? null : await response.json();
+  const result = response.status === 204 ? null : response.headers.get("content-type")?.includes("application/json") ? await response.json() : { error: await response.text() };
   if (!response.ok)
     throw Object.assign(
       new Error(result.error || "No fue posible completar la operación"),

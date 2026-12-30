@@ -79,3 +79,13 @@ test("login, password rotation, bearer scope and revocation", async () => {
     .set("Cookie", second.headers["set-cookie"][0])
     .expect(401);
 });
+test('login failures return a Spanish JSON response and retry time', async () => {
+  let response;
+  for (let index=0; index<11; index++) {
+    response=await request(app).post('/api/auth/login').set('Origin','http://localhost:3000').send({username:'missing-rate-test',password:'incorrecta'});
+  }
+  assert.equal(response.status,429);
+  assert.match(response.body.error,/intentos fallidos/);
+  assert.ok(Number(response.headers['retry-after'])>0);
+  assert.ok(response.body.retryAfter>0);
+});

@@ -60,6 +60,15 @@ app.post(
     limit: 10,
     standardHeaders: "draft-7",
     legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    handler: (req, res) => {
+      const resetAt = req.rateLimit?.resetTime?.getTime() || Date.now() + 900000;
+      const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+      res.set("Retry-After", String(retryAfter)).status(429).json({
+        error: `Se alcanzó el límite de intentos fallidos. Inténtalo de nuevo en ${Math.ceil(retryAfter / 60)} minutos.`,
+        retryAfter,
+      });
+    },
   }),
   async (req, res, next) => {
     try {
