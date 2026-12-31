@@ -1857,18 +1857,24 @@ function Administration({ run, close, refresh, data }) {
                 type="checkbox"
                 defaultChecked={budget.enabled}
               />
-              Habilitar con cuota gratuita o créditos verificados
+              Habilitar IA local o con cuota gratuita o créditos verificados
             </label>
             <label>
               Proveedor
               <select name="provider" defaultValue={budget.provider}>
                 <option value="openai">OpenAI</option>
                 <option value="google">Gemini</option>
+                <option value="ollama">Ollama (local)</option>
               </select>
             </label>
             <label>
               Modelo
-              <input name="model" required defaultValue={budget.model} />
+              <input
+                name="model"
+                required
+                defaultValue={budget.model}
+                placeholder="Ejemplo en Ollama: gemma4:e2b"
+              />
             </label>
             <label>
               Llamadas autorizadas
@@ -1893,7 +1899,15 @@ function Administration({ run, close, refresh, data }) {
             </label>
             <p>
               Verifica créditos y límites del proveedor antes de habilitar. Las
-              claves se configuran en el servidor.
+              claves se configuran en el servidor. Ollama local no necesita API
+              key; usa el nombre exacto de un modelo instalado, por ejemplo
+              gemma4:e2b. También respeta el límite de llamadas autorizadas.
+            </p>
+            <p>
+              El proveedor y modelo se comparten entre tu PC y la web. Ollama se
+              ejecuta desde el backend de tu PC; Render no puede acceder al
+              Ollama de tu equipo. Allí seguirán disponibles los cálculos del
+              tablero, aunque la explicación con IA esté pausada.
             </p>
             <button className="btn primary">Guardar configuración</button>
           </form>

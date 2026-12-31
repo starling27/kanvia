@@ -335,7 +335,7 @@ module.exports = (prisma) => {
       const data = z
         .object({
           enabled: z.boolean(),
-          provider: z.enum(["openai", "google"]),
+          provider: z.enum(["openai", "google", "ollama"]),
           model: label,
           remainingCalls: z.number().int().min(0).max(1000),
           maxOutputTokens: z.number().int().min(64).max(2000),

@@ -133,6 +133,16 @@ async function main() {
     await page.getByRole("heading",{name:"Importación inicial",exact:true}).waitFor();
     await page.getByRole("button",{name:"Asistencia IA",exact:true}).click();
     await page.getByRole("heading",{name:"Asistencia agéntica",exact:true}).waitFor();
+    await page.locator('select[name="provider"]').selectOption("ollama");
+    await page.getByLabel("Modelo", { exact: true }).fill("gemma4:e2b");
+    const [savedOllama] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/admin/ai") && r.request().method() === "PUT"),
+      page.getByRole("button", { name: "Guardar configuración", exact: true }).click(),
+    ]);
+    assert.equal(savedOllama.status(), 200);
+    const savedBudget = await prisma.aiBudget.findUniqueOrThrow({ where: { id: "main" } });
+    assert.equal(savedBudget.provider, "ollama");
+    assert.equal(savedBudget.model, "gemma4:e2b");
     await page.getByRole("button",{name:"Cuentas",exact:true}).click();
     await page
       .getByRole("button", { name: "Cerrar", exact: true })

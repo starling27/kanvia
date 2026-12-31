@@ -8,7 +8,24 @@ const providers = {
   },
 };
 
+function ollamaBaseURL() {
+  const base =
+    process.env.OLLAMA_BASE_URL ||
+    (process.env.NODE_ENV !== "production" ? "http://127.0.0.1:11434/api" : "");
+  try {
+    const url = new URL(base);
+    if (!["http:", "https:"].includes(url.protocol) || url.search || url.hash)
+      return null;
+    if (url.pathname === "/") url.pathname = "/api";
+    return url.toString().replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
 function isConfigured(budget) {
+  if (budget.provider === "ollama")
+    return !!(budget.enabled && budget.model && ollamaBaseURL());
   const provider = providers[budget.provider];
   return !!(
     budget.enabled &&
@@ -19,6 +36,13 @@ function isConfigured(budget) {
 }
 
 async function createModel(budget) {
+  if (budget.provider === "ollama") {
+    const baseURL = ollamaBaseURL();
+    if (!baseURL)
+      throw new Error("Configure OLLAMA_BASE_URL en este servidor.");
+    const { createOllama } = await import("ollama-ai-provider-v2");
+    return createOllama({ baseURL })(budget.model);
+  }
   const provider = providers[budget.provider];
   const client = (await import(provider.module))[provider.name];
   return budget.provider === "openai"
@@ -26,4 +50,14 @@ async function createModel(budget) {
     : client(budget.model);
 }
 
-module.exports = { isConfigured, createModel };
+function modelTimeout(budget, defaultMs) {
+  if (budget.provider !== "ollama") return defaultMs;
+  const configured = Number(process.env.OLLAMA_TIMEOUT_MS || 120000);
+  return Number.isInteger(configured) &&
+    configured >= 1000 &&
+    configured <= 300000
+    ? configured
+    : 120000;
+}
+
+module.exports = { isConfigured, createModel, modelTimeout };

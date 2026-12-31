@@ -57,6 +57,10 @@ Administración permite elegir un JSON y revisar sus cantidades antes de confirm
 
 Configura OPENAI_API_KEY o GOOGLE_GENERATIVE_AI_API_KEY únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
 
+También está disponible **Ollama (local)** mediante `ollama-ai-provider-v2`, el mismo proveedor usado en agentic-patterns. En el PC operativo, `.env.remote` puede definir `OLLAMA_BASE_URL=http://127.0.0.1:11434/api` y `OLLAMA_TIMEOUT_MS=120000`. En Administración → Asistencia agéntica, elegir Ollama, indicar un modelo instalado (por ejemplo `gemma4:e2b`), habilitar la IA y asignar llamadas autorizadas. No requiere API key. El plazo mayor admite la carga inicial del modelo; las llamadas siguen limitadas y no se reintentan automáticamente.
+
+El proveedor y modelo se guardan en la base compartida. Si se elige Ollama, las explicaciones se ejecutan desde Kanvia local en http://localhost:3001; Render no accede al Ollama del PC y mantiene las respuestas deterministas. En producción Ollama solo se habilita si ese backend tiene OLLAMA_BASE_URL configurado. Para una instalación de desarrollo con Docker, usar `http://host.docker.internal:11434/api` como dirección del host, con Ollama accesible desde el contenedor. No publicar el puerto de Ollama en Internet.
+
 Después de verificar cuota gratuita o créditos disponibles, habilita un cupo conservador. La recomendación y el riesgo se responden con reglas sin consumir cupo; Explicar con IA usa el SDK de Vercel, reserva cada llamada de forma atómica y no reintenta. El límite local de ejecuciones no equivale a un límite de facturación del proveedor. Verifica los créditos en su consola.
 
 Sin cuota o clave disponible se muestra la carga calculada y el motivo de la pausa. Un fallo del proveedor no afecta al tablero. El administrador confirma siempre la asignación, sus horas y la fecha. Kanvia no envía cambios automáticos.
