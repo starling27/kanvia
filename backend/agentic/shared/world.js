@@ -10,11 +10,21 @@ const MEANING = {
   OTHER: "sin_clasificar",
 };
 
+// Las herramientas comparan referencias sin mayúsculas ni acentos.
+const refKey = (value) =>
+  String(value).normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+
 function buildWorld(boards, people, now = new Date()) {
   // Cuántas tarjetas usan cada código propio: solo uno único sirve como referencia.
   const uses = new Map();
   for (const c of boards.flatMap((board) => board.cards))
-    if (c.jira) uses.set(c.jira, (uses.get(c.jira) || 0) + 1);
+    if (c.jira) {
+      const key = refKey(c.jira);
+      uses.set(key, (uses.get(key) || 0) + 1);
+    }
+  // Reservar también los JIRA que aparecen después o están duplicados:
+  // una referencia automática nunca debe hacerse pasar por un código real.
+  const reservedRefs = new Set(uses.keys());
 
   const cards = boards
     .flatMap((board) => {
@@ -24,7 +34,7 @@ function buildWorld(boards, people, now = new Date()) {
       return projectProgress(board, now).cards.map((c) => ({
         id: c.id,
         name: c.name,
-        code: uses.get(c.jira) === 1 ? c.jira : null,
+        code: c.jira && uses.get(refKey(c.jira)) === 1 ? c.jira : null,
         jira: c.jira || board.jira || null,
         description: c.description,
         board: board.name,
@@ -48,7 +58,16 @@ function buildWorld(boards, people, now = new Date()) {
     })
     // Un UUID gasta tokens y un modelo pequeño lo copia mal. Si la tarjeta tiene un código
     // propio, ese es su nombre: con dos (T9 y ABC-09) el modelo abre una por la otra.
-    .map(({ code, ...card }, i) => ({ ref: code || "T" + (i + 1), ...card }));
+    .map(({ code, ...card }, i) => {
+      let ref = code;
+      if (!ref) {
+        let number = i + 1;
+        while (reservedRefs.has(refKey("T" + number))) number++;
+        ref = "T" + number;
+      }
+      reservedRefs.add(refKey(ref));
+      return { ref, ...card };
+    });
   return {
     today: now.toISOString().slice(0, 10),
     boards: boards.map((b) => ({

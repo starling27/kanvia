@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { buildWorld } = require("./world");
+const { createBoardTools } = require("./board-tools");
 
 test("arma el mundo con refs cortas, JIRA heredado y notas", () => {
   const at = new Date("2026-12-20T10:00:00Z");
@@ -83,4 +84,43 @@ test("el código propio y único es la referencia de la tarjeta", () => {
     world.cards.map((c) => c.ref),
     ["ABC-100-09", "T2", "T3"],
   );
+});
+
+test("las referencias automáticas no colisionan con códigos reales presentes o posteriores", async () => {
+  const card = (id, jira) => ({
+    id,
+    jira,
+    name: id,
+    description: "",
+    columnId: "c",
+    createdAt: new Date(),
+    totalHours: null,
+    clients: [],
+    assignments: [],
+    events: [],
+  });
+  const world = buildWorld(
+    [
+      {
+        name: "Prueba",
+        columns: [{ id: "c", name: "Inicio", stageType: "BACKLOG" }],
+        cards: [
+          card("sin-jira", null),
+          card("propia", "T1"),
+          card("duplicada", "t2"),
+          card("duplicada-2", "T2"),
+        ],
+      },
+    ],
+    [],
+  );
+  const refs = world.cards.map((c) => c.ref.toLowerCase());
+  assert.equal(new Set(refs).size, world.cards.length);
+  assert.equal(world.cards.find((c) => c.id === "propia").ref, "T1");
+  assert.equal(refs.includes("t2"), false);
+  const { tools } = createBoardTools(world);
+  for (const c of world.cards) {
+    const actual = await tools.ver_tarjeta.execute({ ref: c.ref });
+    assert.equal(actual.nombre, c.name);
+  }
 });
