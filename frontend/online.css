@@ -189,3 +189,53 @@ dialog {
 .online dialog .project-metrics+p {margin-bottom:18px}
 .online dialog .project-metrics~h3 {margin-top:26px}
 @media(max-width:600px){.project-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.project-metrics>div{padding:14px}}
+
+.trace-call code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.ask-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.ask-form label { flex: 1 1 260px; margin-bottom: 0; }
+.agent-result { display: grid; gap: 28px; margin-top: 26px; }
+.agent-result > * { margin: 0; min-width: 0; }
+
+.candidates, .findings { list-style: none; padding: 0; margin: 0; }
+.candidates { container-type: inline-size; border-top: 1px solid var(--line); }
+.candidate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 18px 16px; border-bottom: 1px solid var(--line); }
+.candidate.first { background: #faf9ff; }
+.candidate p, .findings p { margin: 0; line-height: 1.5; }
+.candidate small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.candidate-who > strong { font-size: 15px; margin-right: 10px; }
+.candidate-badge { display: inline-block; padding: 2px 9px; border-radius: 99px; background: #ece9fd; color: #4b36c4; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.candidate-load { font-size: 14px; color: var(--muted); }
+.candidate-load strong { color: var(--ink); }
+.load-bar { height: 6px; margin-top: 8px; border-radius: 99px; background: #e6e8f0; overflow: hidden; }
+.load-bar span { display: block; height: 100%; border-radius: 99px; background: var(--indigo); }
+.load-bar .over { background: #c2410c; }
+@container (max-width: 520px) {
+  .candidate { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+  .candidate-load { grid-column: 1 / -1; grid-row: 2; }
+}
+.findings:not(:empty) { border-top: 1px solid var(--line); margin: 14px 0 22px; }
+.findings li { display: grid; gap: 4px; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+
+.agent-result section > * { margin: 0; line-height: 1.55; }
+.online dialog .agent-result section > h3 { margin: 0 0 12px; }
+.cause-summary { padding: 20px 22px; border-radius: 12px; background: #faf9ff; }
+.online dialog .cause-summary > h3 { margin: 2px 0 6px; font-size: 19px; line-height: 1.35; }
+.cause-summary > p:last-child { margin-top: 14px; }
+.card-ref { margin-left: 4px; color: var(--muted); font-size: 12px; }
+.card-list, .trail { list-style: none; padding: 0; }
+.card-list li { padding: 13px 0; border-top: 1px solid var(--line); }
+.card-list li:last-child { border-bottom: 1px solid var(--line); }
+.card-list p, .trail p { margin: 0; line-height: 1.5; }
+.trail li { position: relative; padding: 0 0 26px 30px; }
+.trail li::before { content: ""; position: absolute; left: 0; top: 5px; width: 12px; height: 12px; border: 2px solid #b9bfce; border-radius: 50%; background: #fff; }
+.trail li::after { content: ""; position: absolute; left: 7px; top: 23px; bottom: 1px; width: 2px; background: var(--line); }
+.trail li:last-child { padding-bottom: 0; }
+.trail li:last-child::after { display: none; }
+.trail .cause::before { border-color: var(--indigo); background: var(--indigo); }
+.trail blockquote { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }

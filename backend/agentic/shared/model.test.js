@@ -72,8 +72,8 @@ test("Ollama usa el SDK, reserva cupo y conserva las reglas si falla", async (t)
       },
     },
   };
-  const agent = async (call) => ({
-    explanation: await call(
+  const agent = async (run) => ({
+    explanation: await run.call(
       "Compara candidatos.",
       "Datos de prueba sin información personal.",
     ),

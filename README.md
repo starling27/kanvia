@@ -55,7 +55,7 @@ Administración permite elegir un JSON y revisar sus cantidades antes de confirm
 
 ## Asistencia dentro de la tarjeta
 
-Configura OPENAI_API_KEY o GOOGLE_GENERATIVE_AI_API_KEY únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
+Configura OPENAI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY u OLLAMA_BASE_URL (modelo local, sin clave) únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
 
 También está disponible **Ollama (local)** mediante `ollama-ai-provider-v2`, el mismo proveedor usado en agentic-patterns. En el PC operativo, `.env.remote` puede definir `OLLAMA_BASE_URL=http://127.0.0.1:11434/api` y `OLLAMA_TIMEOUT_MS=120000`. En Administración → Asistencia agéntica, elegir Ollama, indicar un modelo instalado (por ejemplo `gemma4:e2b`), habilitar la IA y asignar llamadas autorizadas. No requiere API key. El plazo mayor admite la carga inicial del modelo; las llamadas siguen limitadas y no se reintentan automáticamente.
 

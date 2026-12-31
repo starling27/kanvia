@@ -69,6 +69,10 @@ POST /boards/ID/analyze, solo tableros SECONDARY. Devuelve las métricas de avan
 
 La explicación con IA reserva una llamada de la cuota, y otra solo si el informe no supera las verificaciones. No cambia tarjetas ni responsables.
 
+POST /agentic/ask, solo administración. Recibe question (3 a 500 caracteres). Devuelve explanation, evidence (tarjetas consultadas), aiUsed, aiNote y trace. Cada paso del agente descuenta una llamada; máximo 5.
+
+POST /cards/ID/diagnose, solo administración. Investiga por qué está detenida una tarjeta no terminada. Devuelve diagnosis (causa, hechos, explicacion, evidencias, accion) o null, path (tarjetas leídas), aiUsed, aiNote y trace. Cada paso descuenta una llamada; máximo 15. Ninguna de las dos rutas modifica datos.
+
 ## Errores
 
 400 indica datos inválidos. 401 requiere autenticación. 403 deniega permisos. 404 indica recurso no disponible. 409 informa un conflicto de versión o de estado. 500 informa un fallo interno. Las respuestas incluyen error como texto. Nunca reintentar escrituras ciegamente.

@@ -328,6 +328,147 @@ async function main() {
       .getByRole("button", { name: "Patrones agénticos", exact: true })
       .click();
     const patterns = page.getByRole("dialog").last();
+    // Tool use y ReAct con un guion: la red es simulada; bucle, consultas y validación son reales.
+    const script = [];
+    global.fetch = async (url, options) => {
+      if (!String(url).startsWith("https://api.openai.com/"))
+        return originalFetch(url, options);
+      const next = script.shift();
+      const step = typeof next === "function" ? next(options.body) : next;
+      const text = typeof step === "string";
+      return new Response(
+        JSON.stringify({
+          id: "mock",
+          object: "chat.completion",
+          created: 1,
+          model: "gpt-4.1-mini",
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: text ? step : null,
+                ...(text
+                  ? {}
+                  : {
+                      tool_calls: [
+                        {
+                          id: "call_" + script.length,
+                          type: "function",
+                          function: {
+                            name: step[0],
+                            arguments: JSON.stringify(step[1]),
+                          },
+                        },
+                      ],
+                    }),
+              },
+              finish_reason: text ? "stop" : "tool_calls",
+            },
+          ],
+          usage: { prompt_tokens: 20, completion_tokens: 20, total_tokens: 40 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+    await patterns
+      .getByLabel("Pregunta", { exact: true })
+      .fill("¿Qué está bloqueado?");
+    await patterns
+      .getByRole("button", { name: "Preguntar", exact: true })
+      .click();
+    await patterns.getByText(/Asistencia IA pausada/).waitFor();
+    await prisma.aiBudget.update({
+      where: { id: "main" },
+      data: { remainingCalls: 5 },
+    });
+    script.push(
+      ["buscar_tarjetas", { significado: "bloqueada" }],
+      "Está bloqueada Dependencia externa.",
+    );
+    await patterns
+      .getByRole("button", { name: "Preguntar", exact: true })
+      .click();
+    await patterns
+      .getByText("Está bloqueada Dependencia externa.", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await patterns
+        .getByRole("list", { name: "Tarjetas consultadas", exact: true })
+        .getByRole("listitem")
+        .count(),
+      1,
+    );
+    await patterns.getByText(/Ver cómo lo hizo: 2 pasos/).click();
+    await patterns.getByText("buscar_tarjetas", { exact: true }).waitFor();
+    await page.screenshot({ path: "work/patterns-ask.png" });
+    await patterns
+      .getByRole("button", { name: "Tarjeta detenida", exact: true })
+      .click();
+    await patterns
+      .getByLabel("Tarjeta por investigar")
+      .selectOption(active.id);
+    let ref;
+    const quote = "Esperando revisión del cliente";
+    script.push(
+      (body) => {
+        ref = String(body).match(/detenida la tarjeta (T\d+)/)[1];
+        return ["ver_tarjeta", { ref }];
+      },
+      () => [
+        "entregar_diagnostico",
+        {
+          causaRef: ref,
+          explicacion: "Espera la revisión del cliente.",
+          faltante: "revisión",
+          evidencias: [{ ref, cita: quote }],
+          accion: "Pedir la revisión.",
+        },
+      ],
+    );
+    await patterns
+      .getByRole("button", { name: "Investigar causa", exact: true })
+      .click();
+    await patterns
+      .locator(".cause-summary")
+      .getByRole("heading", { name: "Trabajo técnico", exact: true })
+      .waitFor();
+    await patterns
+      .getByRole("list", { name: "Cómo se llega a la causa", exact: true })
+      .getByText("“" + quote + "”", { exact: true })
+      .waitFor();
+    await patterns.getByText("Qué hacer primero: Pedir la revisión.").waitFor();
+    await page.screenshot({ path: "work/patterns-stalled.png" });
+    await patterns
+      .getByRole("button", { name: "Pregúntale al tablero", exact: true })
+      .click();
+    assert.equal(
+      await patterns.getByLabel("Pregunta", { exact: true }).inputValue(),
+      "¿Qué está bloqueado?",
+    );
+    await patterns
+      .getByRole("list", { name: "Tarjetas consultadas", exact: true })
+      .waitFor();
+    await patterns
+      .getByRole("button", { name: "Tarjeta detenida", exact: true })
+      .click();
+    await patterns.locator(".cause-summary").waitFor();
+    assert.equal(
+      await patterns.getByLabel("Tarjeta por investigar").inputValue(),
+      active.id,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await patterns.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    );
+    await page.screenshot({ path: "work/patterns-stalled-mobile.png" });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(
+      (await prisma.aiBudget.findUnique({ where: { id: "main" } }))
+        .remainingCalls,
+      1,
+    );
     await patterns
       .getByRole("button", { name: "Riesgo del proyecto", exact: true })
       .click();
@@ -422,6 +563,14 @@ async function main() {
     });
     assert.equal(
       (await call("/boards/" + board.id + "/analyze", "POST", {})).status,
+      403,
+    );
+    assert.equal(
+      (await call("/agentic/ask", "POST", { question: "¿Qué hay?" })).status,
+      403,
+    );
+    assert.equal(
+      (await call("/cards/" + active.id + "/diagnose", "POST", {})).status,
       403,
     );
     assert.equal(

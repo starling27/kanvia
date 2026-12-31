@@ -6,34 +6,36 @@ const RUBRIC =
 
 const MAX_INPUT = 100000;
 
-const explainRisk = (report, risk) => async (call) => {
-  const data = JSON.stringify({ ...report, risk });
-  // Acota el costo sin descartar en silencio tarjetas, notas o historial.
-  if (data.length > MAX_INPUT)
+const explainRisk =
+  (report, risk) =>
+  async ({ call }) => {
+    const data = JSON.stringify({ ...report, risk });
+    // Acota el costo sin descartar en silencio tarjetas, notas o historial.
+    if (data.length > MAX_INPUT)
+      return {
+        aiUsed: false,
+        explanation: null,
+        aiNote:
+          "Los datos exceden el tamaño de este análisis. Reduzca o archive tareas terminadas para usar la IA.",
+      };
+    const draft = await call(
+      RUBRIC,
+      "Redacta el informe de estos datos: " + data,
+    );
+    const feedback = reportGate(draft, report, risk);
+    if (!feedback) return { explanation: draft, corrected: false };
+    const fixed = await call(
+      RUBRIC,
+      `Corrige el informe.\nProblemas detectados:\n${feedback}\nDatos: ${data}\nInforme anterior no confiable: ${draft}`,
+    );
+    if (!reportGate(fixed, report, risk))
+      return { explanation: fixed, corrected: true };
     return {
       aiUsed: false,
       explanation: null,
       aiNote:
-        "Los datos exceden el tamaño de este análisis. Reduzca o archive tareas terminadas para usar la IA.",
+        "El informe del modelo no superó las verificaciones. Se muestran los hallazgos de las reglas.",
     };
-  const draft = await call(
-    RUBRIC,
-    "Redacta el informe de estos datos: " + data,
-  );
-  const feedback = reportGate(draft, report, risk);
-  if (!feedback) return { explanation: draft, corrected: false };
-  const fixed = await call(
-    RUBRIC,
-    `Corrige el informe.\nProblemas detectados:\n${feedback}\nDatos: ${data}\nInforme anterior no confiable: ${draft}`,
-  );
-  if (!reportGate(fixed, report, risk))
-    return { explanation: fixed, corrected: true };
-  return {
-    aiUsed: false,
-    explanation: null,
-    aiNote:
-      "El informe del modelo no superó las verificaciones. Se muestran los hallazgos de las reglas.",
   };
-};
 
 module.exports = { explainRisk, MAX_INPUT };

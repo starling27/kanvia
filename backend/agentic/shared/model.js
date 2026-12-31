@@ -6,6 +6,12 @@ const providers = {
     module: "@ai-sdk/google",
     name: "google",
   },
+  // Modelo local: no usa clave, solo la dirección donde escucha Ollama.
+  ollama: {
+    env: "OLLAMA_BASE_URL",
+    module: "ollama-ai-provider-v2",
+    name: "createOllama",
+  },
 };
 
 function ollamaBaseURL() {
@@ -60,4 +66,4 @@ function modelTimeout(budget, defaultMs) {
     : 120000;
 }
 
-module.exports = { isConfigured, createModel, modelTimeout };
+module.exports = { providers, isConfigured, createModel, modelTimeout };
