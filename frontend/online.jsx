@@ -1864,6 +1864,7 @@ function Administration({ run, close, refresh, data }) {
               <select name="provider" defaultValue={budget.provider}>
                 <option value="openai">OpenAI</option>
                 <option value="google">Gemini</option>
+                <option value="ollama">Ollama (local)</option>
               </select>
             </label>
             <label>

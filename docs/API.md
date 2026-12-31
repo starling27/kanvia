@@ -57,7 +57,7 @@ GET /archive consulta registros archivados.
 POST /assignments/ID/complete recibe completed.
 GET /import informa available. POST /import recibe la copia JSON de Kanvia 1.x. El servidor rechaza la operación si hay datos.
 POST /service-token genera y reemplaza el token de Automatización y devuelve token una sola vez. DELETE /service-token lo revoca.
-GET y PUT /ai consultan y guardan enabled, provider (openai o google), model, remainingCalls y maxOutputTokens.
+GET y PUT /ai consultan y guardan enabled, provider (openai, google u ollama), model, remainingCalls y maxOutputTokens.
 
 ## Patrones agénticos
 
@@ -68,6 +68,10 @@ POST /cards/ID/recommend analiza una tarjeta sin asignación. Devuelve candidate
 POST /boards/ID/analyze, solo tableros SECONDARY. Devuelve las métricas de avance (generatedAt, board, progress, basis, totalCards, doneCards, totalHours, doneHours, estimatedCards, unknownStages, blockedCards, overdueCards, cards), risk (level, summary, findings) y analysis. progress es el porcentaje de horas de tareas DONE si todas tienen horas positivas; si no, el porcentaje de tareas DONE, según basis. Un tablero vacío devuelve null. No hay avance parcial inventado.
 
 La explicación con IA reserva una llamada de la cuota, y otra solo si el informe no supera las verificaciones. No cambia tarjetas ni responsables.
+
+POST /agentic/ask, solo administración. Recibe question (3 a 500 caracteres). Devuelve explanation, evidence (tarjetas consultadas), aiUsed, aiNote y trace. Cada paso del agente descuenta una llamada; máximo 5.
+
+POST /cards/ID/diagnose, solo administración. Investiga por qué está detenida una tarjeta no terminada. Devuelve diagnosis (causa, hechos, explicacion, evidencias, accion) o null, path (tarjetas leídas), aiUsed, aiNote y trace. Cada paso descuenta una llamada; máximo 15. Ninguna de las dos rutas modifica datos.
 
 ## Errores
 

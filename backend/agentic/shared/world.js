@@ -1,0 +1,101 @@
+// EL MUNDO — lo que un agente puede llegar a ver, como datos simples y sin base de datos.
+// El laboratorio usa uno de ejemplo (lab/world.js); la aplicación lo arma aquí con datos reales.
+const { projectProgress } = require("../project-risk/progress");
+
+const MEANING = {
+  BACKLOG: "pendiente",
+  IN_PROGRESS: "en_desarrollo",
+  BLOCKED: "bloqueada",
+  DONE: "terminada",
+  OTHER: "sin_clasificar",
+};
+
+function buildWorld(boards, people, now = new Date()) {
+  // Cuántas tarjetas usan cada código propio: solo uno único sirve como referencia.
+  const uses = new Map();
+  for (const c of boards.flatMap((board) => board.cards))
+    if (c.jira) uses.set(c.jira, (uses.get(c.jira) || 0) + 1);
+
+  const cards = boards
+    .flatMap((board) => {
+      const clients = new Map(
+        board.cards.map((c) => [c.id, c.clients.map((x) => x.client.name)]),
+      );
+      return projectProgress(board, now).cards.map((c) => ({
+        id: c.id,
+        name: c.name,
+        code: uses.get(c.jira) === 1 ? c.jira : null,
+        jira: c.jira || board.jira || null,
+        description: c.description,
+        board: board.name,
+        column: c.column,
+        meaning: MEANING[c.stageType],
+        stageDays: c.stageDays,
+        hours: c.hours,
+        clients: clients.get(c.id),
+        assignees: c.assignments.map((a) => ({
+          name: a.name,
+          hours: a.hours,
+          dueDate: a.dueDate,
+          completed: a.completed,
+          overdue: a.overdue,
+        })),
+        notes: c.notes.map((n) => ({
+          at: new Date(n.at).toISOString().slice(0, 10),
+          text: n.text,
+        })),
+      }));
+    })
+    // Un UUID gasta tokens y un modelo pequeño lo copia mal. Si la tarjeta tiene un código
+    // propio, ese es su nombre: con dos (T9 y ABC-09) el modelo abre una por la otra.
+    .map(({ code, ...card }, i) => ({ ref: code || "T" + (i + 1), ...card }));
+  return {
+    today: now.toISOString().slice(0, 10),
+    boards: boards.map((b) => ({
+      name: b.name,
+      columns: [...b.columns]
+        .filter((c) => !c.archivedAt)
+        .sort((a, z) => a.position - z.position)
+        .map((c) => c.name),
+    })),
+    cards,
+    people,
+  };
+}
+
+async function loadWorld(prisma) {
+  const [boards, people] = await prisma.$transaction(
+    [
+      prisma.board.findMany({
+        where: { archivedAt: null },
+        orderBy: { name: "asc" },
+        include: {
+          columns: true,
+          cards: {
+            where: { archivedAt: null },
+            orderBy: { createdAt: "asc" },
+            include: {
+              assignments: { include: { person: true } },
+              clients: { include: { client: true } },
+              events: { orderBy: [{ createdAt: "asc" }, { sequence: "asc" }] },
+            },
+          },
+        },
+      }),
+      prisma.person.findMany({
+        where: { archivedAt: null },
+        orderBy: { name: "asc" },
+      }),
+    ],
+    { isolationLevel: "RepeatableRead" },
+  );
+  return buildWorld(
+    boards,
+    people.map((p) => ({
+      name: p.name,
+      weeklyHours: p.weeklyHours == null ? null : Number(p.weeklyHours),
+    })),
+  );
+}
+
+module.exports = { MEANING, buildWorld, loadWorld };

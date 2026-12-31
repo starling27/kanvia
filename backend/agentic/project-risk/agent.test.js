@@ -35,7 +35,7 @@ const runWith = async (answers, quota = 10) => {
     }),
     timeoutMs: 1000,
   });
-  return { run, result: await explainRisk(report, risk)(run.call) };
+  return { run, result: await explainRisk(report, risk)(run) };
 };
 
 test("una sola llamada si el borrador pasa el gate", async () => {

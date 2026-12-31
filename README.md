@@ -55,7 +55,7 @@ Administración permite elegir un JSON y revisar sus cantidades antes de confirm
 
 ## Asistencia dentro de la tarjeta
 
-Configura OPENAI_API_KEY o GOOGLE_GENERATIVE_AI_API_KEY únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
+Configura OPENAI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY u OLLAMA_BASE_URL (modelo local, sin clave) únicamente en el servidor. Administración permite elegir proveedor, modelo, máximo de tokens de respuesta y cantidad de ejecuciones autorizadas. El estado inicial es deshabilitado, con cupo cero.
 
 Después de verificar cuota gratuita o créditos disponibles, habilita un cupo conservador. La recomendación y el riesgo se responden con reglas sin consumir cupo; Explicar con IA usa el SDK de Vercel, reserva cada llamada de forma atómica y no reintenta. El límite local de ejecuciones no equivale a un límite de facturación del proveedor. Verifica los créditos en su consola.
 

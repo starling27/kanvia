@@ -20,7 +20,9 @@
     "tunnel": "node scripts/tunnel.cjs",
     "start:remote": "node --env-file=.env.remote backend/server.js",
     "admin:recover": "node backend/recover.js",
-    "restore:revoke": "node scripts/revoke-after-restore.cjs"
+    "restore:revoke": "node scripts/revoke-after-restore.cjs",
+    "lab": "node backend/agentic/lab/index.js",
+    "lab:seed": "node backend/agentic/lab/seed.js"
   },
   "type": "commonjs",
   "dependencies": {
@@ -37,6 +39,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "lucide-react": "^1.8.0",
+    "ollama-ai-provider-v2": "^4.1.0",
     "playwright-core": "^1.59.1",
     "prisma": "^6.19.3",
     "react": "^19.2.5",

@@ -24,6 +24,7 @@ services:
       PORT: 3000
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_DOCKER_URL:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

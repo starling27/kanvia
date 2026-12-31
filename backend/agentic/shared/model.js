@@ -6,6 +6,12 @@ const providers = {
     module: "@ai-sdk/google",
     name: "google",
   },
+  // Modelo local: no usa clave, solo la dirección donde escucha Ollama.
+  ollama: {
+    env: "OLLAMA_BASE_URL",
+    module: "ollama-ai-provider-v2",
+    name: "createOllama",
+  },
 };
 
 function isConfigured(budget) {
@@ -21,9 +27,13 @@ function isConfigured(budget) {
 async function createModel(budget) {
   const provider = providers[budget.provider];
   const client = (await import(provider.module))[provider.name];
+  if (budget.provider === "ollama")
+    return client({
+      baseURL: process.env.OLLAMA_BASE_URL || "http://localhost:11434/api",
+    })(budget.model);
   return budget.provider === "openai"
     ? client.chat(budget.model)
     : client(budget.model);
 }
 
-module.exports = { isConfigured, createModel };
+module.exports = { providers, isConfigured, createModel };

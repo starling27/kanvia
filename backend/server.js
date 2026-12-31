@@ -223,6 +223,8 @@ app.use("/api", require("./kanban")(prisma));
 app.use("/api", require("./snapshot")(prisma));
 app.use("/api", require("./agentic/assignee-recommendation/routes")(prisma));
 app.use("/api", require("./agentic/project-risk/routes")(prisma));
+app.use("/api", require("./agentic/tool-use-board-question/routes")(prisma));
+app.use("/api", require("./agentic/react-stalled-card/routes")(prisma));
 app.use("/api/admin", require("./admin")(prisma));
 app.use("/api/admin", require("./import")(prisma));
 app.use("/api", (req, res) =>
