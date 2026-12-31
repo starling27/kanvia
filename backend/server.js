@@ -31,7 +31,8 @@ app.use(
 app.set("trust proxy", process.env.TRUST_PROXY === "1" ? 1 : false);
 app.use(express.json({ limit: "128kb" }));
 app.use(cookieParser());
-app.get("/health", async (req, res) => {
+app.get("/live", (req, res) => res.json({ status: "ok" }));
+app.get(["/health", "/ready"], async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ status: "ok" });
@@ -62,12 +63,16 @@ app.post(
     legacyHeaders: false,
     skipSuccessfulRequests: true,
     handler: (req, res) => {
-      const resetAt = req.rateLimit?.resetTime?.getTime() || Date.now() + 900000;
+      const resetAt =
+        req.rateLimit?.resetTime?.getTime() || Date.now() + 900000;
       const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
-      res.set("Retry-After", String(retryAfter)).status(429).json({
-        error: `Se alcanzó el límite de intentos fallidos. Inténtalo de nuevo en ${Math.ceil(retryAfter / 60)} minutos.`,
-        retryAfter,
-      });
+      res
+        .set("Retry-After", String(retryAfter))
+        .status(429)
+        .json({
+          error: `Se alcanzó el límite de intentos fallidos. Inténtalo de nuevo en ${Math.ceil(retryAfter / 60)} minutos.`,
+          retryAfter,
+        });
     },
   }),
   async (req, res, next) => {
@@ -246,7 +251,12 @@ app.use((error, req, res, next) => {
 
 if (require.main === module)
   require("./bootstrap")(prisma)
-    .then(() => app.listen(Number(process.env.PORT || 3000), "0.0.0.0"))
+    .then(() =>
+      app.listen(
+        Number(process.env.PORT || 3000),
+        process.env.HOST || "0.0.0.0",
+      ),
+    )
     .catch((error) => {
       console.error(error.message);
       process.exitCode = 1;

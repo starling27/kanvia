@@ -1,0 +1,6 @@
+{
+  "host": "ubuntu@IP_PUBLICA_ORACLE",
+  "identityFile": "C:/Users/User/.ssh/kanvia_oracle",
+  "remoteDir": "/home/ubuntu/kanvia",
+  "localPort": 15432
+}

@@ -5,6 +5,7 @@ const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright-core");
 const argon2 = require("argon2");
 require("dotenv").config();
+require("../backend/test-safety").assertLocalTestSource();
 const schema = "projects_" + randomUUID().replaceAll("-", "");
 const db = new URL(process.env.DATABASE_URL);
 db.searchParams.set("schema", schema);

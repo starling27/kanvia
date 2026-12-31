@@ -4,6 +4,8 @@ Kanvia evoluciona la base React de la versión 1.2 a una aplicación con Express
 
 ## Ejecutar en este equipo
 
+Para el piloto público en Oracle Always Free con base compartida entre la web y tu PC, seguir [Despliegue Oracle](docs/DESPLIEGUE_ORACLE.md). Incluye dirección DuckDNS con HTTPS, túnel SSH, migración de los datos actuales y copias remotas. La publicación requiere completar las cuentas y comprobar capacidad gratuita; la preparación local no implica que ya exista una URL pública.
+
 La instalación local está preparada con PostgreSQL en Docker. Desde esta carpeta ejecuta:
 
 1. `docker compose up -d --build --wait`.
@@ -61,7 +63,9 @@ Sin cuota o clave disponible se muestra la carga calculada y el motivo de la pau
 
 `npm test` compila la interfaz, ejecuta las pruebas de API y las de navegador. PostgreSQL debe estar disponible. La prueba de navegador crea un esquema PostgreSQL aislado, aplica las migraciones, importa 14 tarjetas de ejemplo y elimina el esquema al finalizar. Simula el proveedor de IA para comprobar la herramienta sin gastar créditos.
 
-`node tests/backup.cjs` verifica una copia binaria y su restauración en otra base temporal en el PostgreSQL de Docker. Requiere el ejecutable docker disponible.
+Las pruebas API también crean un esquema desechable. `KANVIA_ENV=operational`, las bases remotas y los túneles quedan bloqueados para pruebas; usa PostgreSQL de desarrollo en localhost:54329.
+
+`npm run test:deployment` verifica la configuración Oracle en otro proyecto Docker, con copia y restauración, comparación de inventario, HTTPS local, compresión y diez usuarios. Requiere una imagen local creada con `docker compose build app`. Los resultados y límites de la verificación están en [Validación del despliegue](docs/VALIDACION_DESPLIEGUE.md).
 
 ## Despliegue
 

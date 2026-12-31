@@ -1,5 +1,10 @@
 node_modules
 .env
+.env.*
+**/.terraform
+**/*.tfstate*
+**/*.tfvars
+**/*.tfplan
 .git
 *.png
 work
@@ -7,3 +12,4 @@ tests
 dist
 .secrets
 *.dump
+*.dump.partial

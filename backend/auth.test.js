@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const argon2 = require("argon2");
 const request = require("supertest");
+require("dotenv").config();
+require("./test-safety").assertIsolatedTestDatabase();
 const { app, prisma } = require("./server");
 const { digest } = require("./auth");
 

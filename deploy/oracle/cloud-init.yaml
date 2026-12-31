@@ -1,0 +1,16 @@
+#cloud-config
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - iptables-persistent
+runcmd:
+  - [usermod, -aG, docker, ubuntu]
+  - [systemctl, enable, --now, docker]
+  # La imagen de OCI puede rechazar HTTP/HTTPS en el firewall del SO.
+  # Se añaden solo las reglas web; no se vacían reglas existentes.
+  - [iptables, -I, INPUT, "1", -p, tcp, --dport, "80", -j, ACCEPT]
+  - [iptables, -I, INPUT, "1", -p, tcp, --dport, "443", -j, ACCEPT]
+  - [netfilter-persistent, save]
+  - [install, -d, -m, "0750", -o, ubuntu, -g, ubuntu, /home/ubuntu/kanvia]

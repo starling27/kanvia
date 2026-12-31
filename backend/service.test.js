@@ -1,6 +1,8 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const request = require("supertest");
+require("dotenv").config();
+require("./test-safety").assertIsolatedTestDatabase();
 const { app, prisma } = require("./server");
 const { digest, randomToken } = require("./auth");
 const { canManage } = require("./permissions");

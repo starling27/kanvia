@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const argon2 = require("argon2");
 const { randomUUID } = require("crypto");
 require("dotenv").config();
+require("../backend/test-safety").assertLocalTestSource();
 const { execFileSync } = require("child_process");
 const schema = "e2e_" + randomUUID().replaceAll("-", "");
 const baseUrl = process.env.DATABASE_URL;
