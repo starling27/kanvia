@@ -31,11 +31,22 @@ Copiar `deploy/neon.env.example` a `.env.remote`, sustituir la conexión por el 
 
 Conservar `.env` y PostgreSQL Docker para desarrollo y pruebas. Nunca ejecutar pruebas ni reinicios de esquema contra Neon. Las protecciones existentes rechazan bases remotas y el entorno operational.
 
-Las copias futuras deben obtenerse de Neon con pg_dump mediante conexión directa y guardarse fuera del proveedor. El respaldo Docker local deja de representar los datos vigentes después del cambio.
+Las copias futuras deben obtenerse de Neon mediante conexión directa. Con Docker disponible y `.env.remote` configurado, ejecutar `npm run backup:cloud -- C:/ruta-segura/kanvia-fecha.dump`. El comando usa pg_dump 18 para la base PostgreSQL 18 del piloto, guarda el archivo en el PC y rechaza sobrescribir destinos existentes. Requiere acceso a la imagen oficial postgres:18-alpine. El respaldo Docker local deja de representar los datos vigentes después del cambio.
 
 ## Fuentes y estado
 
 - [Render Free: suspensión, cuotas y caducidad de PostgreSQL](https://render.com/docs/free).
 - [Neon Free: precio y cuotas vigentes](https://neon.com/pricing).
 
-Preparación local realizada; esta guía no implica que las cuentas, la restauración o la publicación ya se hayan completado. Oracle queda como alternativa, sin activar recursos de pago.
+## Despliegue realizado
+
+- Web: https://kanvia-starling27.onrender.com, Render Free en Virginia.
+- PC: http://localhost:3001, con `.env.remote` y `npm run start:remote` contra la misma base Neon. El proceso local necesita estar iniciado cuando se utilice esta dirección.
+- Base: Neon Free en AWS US East 1, rama production, esquema public, PostgreSQL 18.7.
+- Se restauró la copia del origen con las seis migraciones existentes. La comparación de cantidades y SHA-256 del contenido ordenado de las 16 tablas de negocio y migraciones coincidió antes de habilitar escrituras: 16 tableros, 305 tarjetas, 342 eventos, 9 responsables y 4 clientes.
+- Las sesiones restauradas se invalidaron y los tokens API anteriores se revocaron. Se conservan usuarios, contraseñas e historial. Automatización necesita un token nuevo emitido desde Administración.
+- Se guardaron copias antes y después del traslado en `C:/Users/User/Documents/Kanvia-backups`. El volcado de Neon se comprobó con pg_restore 18 y contiene las 18 tablas, incluidas las de autenticación.
+- Se comprobó la interfaz pública, /live y /ready con HTTP 200, /api/snapshot y /api/auth/me con HTTP 401 sin sesión, y HTTP 403 al intentar iniciar sesión desde un origen distinto. La compilación del frontend terminó correctamente.
+- El contenedor local de la aplicación que usaba la base Docker quedó detenido para evitar escrituras en una segunda copia. El volumen de origen se conserva. No ejecutar `docker compose up app` para operar el piloto: usar `npm run start:remote`.
+
+El acceso público puede demorarse al despertar de la suspensión. Cerrar las pestañas de Kanvia al terminar evita que las consultas periódicas mantengan actividad. Oracle se conserva como alternativa, sin activar recursos de pago.

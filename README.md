@@ -4,7 +4,9 @@ Kanvia evoluciona la base React de la versión 1.2 a una aplicación con Express
 
 ## Ejecutar en este equipo
 
-Para el piloto público gratuito con suspensión por inactividad y base compartida entre la web y tu PC, seguir [Despliegue Render + Neon](docs/DESPLIEGUE_RENDER_NEON.md). Conserva los datos actuales y utiliza la dirección HTTPS gratuita de Render. La preparación local no implica que ya exista una URL pública. La [guía Oracle](docs/DESPLIEGUE_ORACLE.md) se conserva como alternativa.
+Para el piloto público gratuito con suspensión por inactividad y base compartida entre la web y tu PC, seguir [Despliegue Render + Neon](docs/DESPLIEGUE_RENDER_NEON.md). Conserva los datos actuales y utiliza la dirección HTTPS gratuita de Render. La [guía Oracle](docs/DESPLIEGUE_ORACLE.md) se conserva como alternativa.
+
+Piloto publicado en https://kanvia-starling27.onrender.com. Para operar desde este PC con la misma base Neon, ejecutar `npm run start:remote` y abrir http://localhost:3001. `.env.remote` contiene la conexión privada; `.env` y Docker se conservan para desarrollo. No utilizar la copia Docker antigua para registrar cambios del piloto. `npm run backup:cloud -- C:/ruta-segura/kanvia-fecha.dump` respalda los datos actuales de Neon en el PC.
 
 La instalación local está preparada con PostgreSQL en Docker. Desde esta carpeta ejecuta:
 
