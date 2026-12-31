@@ -3,7 +3,8 @@ services:
     name: kanvia
     runtime: docker
     plan: free
-    healthCheckPath: /health
+    # La comprobación del proceso no consulta Neon ni mantiene activa la base.
+    healthCheckPath: /live
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -13,6 +14,10 @@ services:
         value: "1"
       - key: NODE_ENV
         value: production
+      - key: KANVIA_ENV
+        value: operational
+      - key: UV_THREADPOOL_SIZE
+        value: "1"
       - key: OPENAI_API_KEY
         sync: false
       - key: GOOGLE_GENERATIVE_AI_API_KEY

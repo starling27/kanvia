@@ -4,7 +4,7 @@ Kanvia evoluciona la base React de la versión 1.2 a una aplicación con Express
 
 ## Ejecutar en este equipo
 
-Para el piloto público en Oracle Always Free con base compartida entre la web y tu PC, seguir [Despliegue Oracle](docs/DESPLIEGUE_ORACLE.md). Incluye dirección DuckDNS con HTTPS, túnel SSH, migración de los datos actuales y copias remotas. La publicación requiere completar las cuentas y comprobar capacidad gratuita; la preparación local no implica que ya exista una URL pública.
+Para el piloto público gratuito con suspensión por inactividad y base compartida entre la web y tu PC, seguir [Despliegue Render + Neon](docs/DESPLIEGUE_RENDER_NEON.md). Conserva los datos actuales y utiliza la dirección HTTPS gratuita de Render. La preparación local no implica que ya exista una URL pública. La [guía Oracle](docs/DESPLIEGUE_ORACLE.md) se conserva como alternativa.
 
 La instalación local está preparada con PostgreSQL en Docker. Desde esta carpeta ejecuta:
 
