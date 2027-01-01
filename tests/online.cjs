@@ -173,6 +173,49 @@ async function main() {
     await page.screenshot({path:"work/responsables-mobile.png"});
     await page.setViewportSize({width:1440,height:1000});
     await page.getByRole("button",{name:"Cerrar",exact:true}).last().click();
+    await page.getByRole("button", { name: "Clientes", exact: true }).click();
+    const clientDialog = page.getByRole("dialog");
+    for (const [oldName, newName] of [["Seguros Sol", "Pagos vida"], ["Banco Norte", "Indemnizaciones"]]) {
+      await clientDialog.getByRole("button", { name: "Crear cliente", exact: true }).click();
+      await clientDialog.getByLabel("Nombre", { exact: true }).fill(oldName);
+      const [createdClient] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/api/clients") && r.request().method() === "POST"),
+        clientDialog.getByRole("button", { name: "Guardar", exact: true }).click(),
+      ]);
+      assert.equal(createdClient.status(), 201);
+      const client = await createdClient.json();
+      await clientDialog.getByRole("table", { name: "Clientes", exact: true }).waitFor();
+      const linkedCard = await prisma.card.findFirstOrThrow({ where: { name: "Integración verificada" } });
+      await prisma.cardClient.create({ data: { cardId: linkedCard.id, clientId: client.id } });
+      await clientDialog.getByRole("button", { name: "Editar " + oldName, exact: true }).click();
+      await clientDialog.getByLabel("Nombre", { exact: true }).fill(newName);
+      const [renamedClient] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/api/admin/clients/" + client.id) && r.request().method() === "PUT"),
+        clientDialog.getByRole("button", { name: "Guardar", exact: true }).click(),
+      ]);
+      assert.equal(renamedClient.status(), 200);
+      await clientDialog.getByRole("table", { name: "Clientes", exact: true }).waitFor();
+      assert.equal((await prisma.client.findUniqueOrThrow({ where: { id: client.id } })).name, newName);
+      assert.ok(await prisma.cardClient.findUnique({ where: { cardId_clientId: { cardId: linkedCard.id, clientId: client.id } } }));
+    }
+    await clientDialog.getByRole("button", { name: "Crear cliente", exact: true }).click();
+    await clientDialog.getByLabel("Nombre", { exact: true }).fill("Cliente de prueba de error");
+    await page.route("**/api/clients", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "No se pudo guardar el cliente. Intenta de nuevo." }) }));
+    await clientDialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await clientDialog.getByRole("alert").filter({ hasText: "No se pudo guardar el cliente" }).waitFor();
+    assert.equal(await clientDialog.getByLabel("Nombre", { exact: true }).inputValue(), "Cliente de prueba de error");
+    await page.unroute("**/api/clients");
+    await page.route("**/api/snapshot", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Lista no disponible" }) }));
+    const [savedBeforeRefreshFailure] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/clients") && r.request().method() === "POST"),
+      clientDialog.getByRole("button", { name: "Guardar", exact: true }).click(),
+    ]);
+    assert.equal(savedBeforeRefreshFailure.status(), 201);
+    await clientDialog.getByRole("alert").filter({ hasText: "Los cambios se guardaron" }).waitFor();
+    assert.equal(await clientDialog.getByLabel("Nombre", { exact: true }).count(), 0);
+    assert.equal(await prisma.client.count({ where: { name: "Cliente de prueba de error" } }), 1);
+    await page.unroute("**/api/snapshot");
+    await clientDialog.getByRole("button", { name: "Cerrar", exact: true }).click();
     const snapshots = await page.evaluate(() =>
       fetch("/api/snapshot").then((r) => r.json()),
     );

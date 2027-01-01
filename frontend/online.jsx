@@ -1040,6 +1040,9 @@ function Detail({
   );
 }
 function Directory({ type, data, admin, run, close, refresh, select }) {
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [notice, setNotice] = useState("");
   const [tableState, setTableState] = useState({
     query: "",
     page: 0,
@@ -1048,6 +1051,11 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
   });
   const [selected, setSelected] = useState(null),
     [editing, setEditing] = useState(null);
+  const beginEdit = (item) => {
+    setSaveError("");
+    setNotice("");
+    setEditing(item);
+  };
   const items = data[type];
   if (editing)
     return (
@@ -1055,35 +1063,63 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
         title={type === "people" ? "Responsable" : "Cliente"}
         close={() => setEditing(null)}
       >
+        {saveError && (
+          <p className="warning" role="alert">
+            {saveError}
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (saving) return;
             const f = new FormData(e.currentTarget);
+            setSaving(true);
+            setSaveError("");
+            setNotice("");
             run(async () => {
-              const body = { name: f.get("name"), color: editing.color ?? 0 };
-              if (type === "people") {
-                body.weeklyHours =
-                  f.get("weeklyHours") === ""
-                    ? null
-                    : Number(f.get("weeklyHours"));
-                body.clientIds = f.getAll("clients");
-              }
-              if (editing.id)
-                await api("/admin/" + type + "/" + editing.id, "PUT", body);
-              else {
-                const created = await api(
-                  "/" + type,
-                  "POST",
+              try {
+                const body = { name: f.get("name"), color: editing.color ?? 0 };
+                if (type === "people") {
+                  body.weeklyHours =
+                    f.get("weeklyHours") === ""
+                      ? null
+                      : Number(f.get("weeklyHours"));
+                  body.clientIds = f.getAll("clients");
+                }
+                if (editing.id)
+                  await api("/admin/" + type + "/" + editing.id, "PUT", body);
+                else {
+                  const created = await api(
+                    "/" + type,
+                    "POST",
+                    type === "people"
+                      ? { name: body.name, color: body.color }
+                      : body,
+                  );
+                  if (type === "people")
+                    await api("/admin/people/" + created.id, "PUT", body);
+                }
+                setEditing(null);
+                setNotice(
                   type === "people"
-                    ? { name: body.name, color: body.color }
-                    : body,
+                    ? "Responsable guardado."
+                    : "Cliente guardado.",
                 );
-                if (type === "people")
-                  await api("/admin/people/" + created.id, "PUT", body);
+              } catch (error) {
+                setSaveError(
+                  error.message || "No se pudo guardar. Intenta de nuevo.",
+                );
+                throw error;
               }
-              await refresh();
-              setEditing(null);
-            });
+              try {
+                await refresh();
+              } catch (error) {
+                setSaveError(
+                  "Los cambios se guardaron, pero no se pudo actualizar la lista. " +
+                    error.message,
+                );
+              }
+            }).finally(() => setSaving(false));
           }}
         >
           <label>
@@ -1126,7 +1162,10 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
               </fieldset>
             </>
           )}
-          <button className="btn primary">Guardar</button>
+          <button className="btn primary" type="submit" disabled={saving}>
+            {saving ? "Guardando…" : "Guardar"}
+          </button>
+          {saving && <p role="status">Guardando cambios…</p>}
         </form>
         {editing.id && type === "people" && (
           <button
@@ -1165,8 +1204,22 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
       title={type === "people" ? "Responsables" : "Clientes"}
       close={close}
     >
+      {saveError && (
+        <p className="warning" role="alert">
+          {saveError}
+        </p>
+      )}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       {admin && (
-        <button className="btn primary" onClick={() => setEditing({})}>
+        <button
+          className="btn primary"
+          onClick={() => beginEdit({})}
+          disabled={saving}
+        >
           Crear {type === "people" ? "responsable" : "cliente"}
         </button>
       )}
@@ -1246,7 +1299,8 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
                   <button
                     className="btn"
                     aria-label={"Editar " + item.name}
-                    onClick={() => setEditing(item)}
+                    onClick={() => beginEdit(item)}
+                    disabled={saving}
                   >
                     Editar
                   </button>
