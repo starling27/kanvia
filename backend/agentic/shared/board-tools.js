@@ -9,6 +9,10 @@ const { MEANING } = require("./world");
 const MAX_RESULTS = 20;
 // Una descripción larga llena el contexto y frena un modelo local. Las notas van completas.
 const MAX_DESCRIPTION = 500;
+// Más allá del detalle completo, los demás resultados van en una lista corta.
+const MAX_LISTED = 100;
+const PROJECT_WORDS = /\b(secundari\w*|proyectos?|tareas?)\b/;
+const BOARD_TYPE = { PRIMARY: "principal", SECONDARY: "secundario" };
 const DATE_WORDS =
   /\b(hoy|manana|ayer|semanas?|mes|meses|quincena|desde|hasta|antes|despues|entre|proxim\w*|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\d{1,4}[-/]\d{1,2}/;
 
@@ -43,6 +47,12 @@ const summary = (card) => ({
   etapa: card.column,
   significado: card.meaning,
   diasEnEtapa: card.stageDays,
+  ...(card.project ? { proyecto: card.project } : {}),
+  ...(card.secondary
+    ? {
+        tableroSecundario: card.secondary.length ? card.secondary : "no tiene",
+      }
+    : {}),
   horas: card.hours,
   clientes: card.clients,
   responsables: card.assignees.map((a) => ({
@@ -105,7 +115,12 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
         .describe(
           'Palabras del nombre, la descripción o el código. ej: "factura"',
         ),
-      jira: z.string().nullish().describe('Código exacto. ej: "ABC-12"'),
+      jira: z
+        .string()
+        .nullish()
+        .describe(
+          'Código exacto de la tarjeta o de su proyecto. ej: "ABC-12"',
+        ),
       responsable: z.string().nullish().describe('Nombre. ej: "Marta"'),
       cliente: z.string().nullish().describe("Nombre del cliente"),
       tablero: z.string().nullish().describe("Nombre del tablero"),
@@ -129,6 +144,12 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
         .boolean()
         .nullish()
         .describe("true: sin desarrollador real; incluye tarjetas con equipos virtuales"),
+      tieneTableroSecundario: z
+        .boolean()
+        .nullish()
+        .describe(
+          "Solo tarjetas de tableros principales. false: las que NO tienen tablero secundario (de proyecto); true: las que sí",
+        ),
       venceDesde: z.string().nullish().describe("Fecha AAAA-MM-DD, inclusive"),
       venceHasta: z.string().nullish().describe("Fecha AAAA-MM-DD, inclusive"),
     }),
@@ -168,6 +189,18 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
         f = { ...f, venceDesde: null };
         notices.push("Se ignoró venceDesde: contradice soloVencidas.");
       }
+      // Igual que con las fechas: un false puesto "por rellenar" escondería tarjetas.
+      if (
+        actionableErrors &&
+        question &&
+        f.tieneTableroSecundario != null &&
+        !PROJECT_WORDS.test(plain(question))
+      ) {
+        f = { ...f, tieneTableroSecundario: null };
+        notices.push(
+          "Se ignoró tieneTableroSecundario: la pregunta no lo pide.",
+        );
+      }
       // Persona, vencimiento y fechas deben cumplirse en la misma asignación:
       // "vencidas de Carmen" no incluye una tarjeta de Carmen que venció para Luis.
       const byAssignment =
@@ -175,7 +208,13 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
       const text = (c) => [c.name, c.description, c.jira, c.ref].join(" ");
       const filtered = world.cards.filter(
         (c) =>
-          (!f.jira || plain(c.jira) === plain(f.jira).trim()) &&
+          (!f.jira ||
+            [c.jira, c.project].some(
+              (code) => code && plain(code) === plain(f.jira).trim(),
+            )) &&
+          (f.tieneTableroSecundario == null ||
+            (c.secondary &&
+              c.secondary.length > 0 === f.tieneTableroSecundario)) &&
           (!f.cliente || c.clients.some((name) => matches(name, f.cliente))) &&
           (!f.significado || c.meaning === f.significado) &&
           (!f.tablero || matches(c.board, f.tablero)) &&
@@ -201,13 +240,28 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
           );
       }
       const shown = found.slice(0, MAX_RESULTS);
-      shown.forEach((c) => seen.add(c.ref));
-      if (found.length > shown.length)
-        notices.push(`Solo se muestran ${MAX_RESULTS}. Agrega filtros.`);
+      // El resto va resumido: una respuesta de "cuáles" necesita la lista completa.
+      const rest = found.slice(MAX_RESULTS, MAX_RESULTS + MAX_LISTED);
+      [...shown, ...rest].forEach((c) => seen.add(c.ref));
+      if (rest.length)
+        notices.push(
+          `Las primeras ${MAX_RESULTS} van completas y las demás en "restantes".`,
+        );
+      if (found.length > shown.length + rest.length)
+        notices.push("Hay más tarjetas sin listar. Agrega filtros.");
       return {
         total: found.length,
         ...(notices.length ? { aviso: notices.join(" ") } : {}),
         tarjetas: shown.map(summary),
+        ...(rest.length
+          ? {
+              restantes: rest.map((c) => ({
+                ref: c.ref,
+                nombre: c.name,
+                tablero: c.board,
+              })),
+            }
+          : {}),
       };
     },
   };
@@ -294,8 +348,36 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
     },
   };
 
+  const consultar_tableros = {
+    description:
+      "Lista los tableros: si son principales o secundarios (de proyecto), su código, cuántas tarjetas tienen y cuántas están terminadas.",
+    inputSchema: z.object({
+      tipo: z
+        .enum(Object.values(BOARD_TYPE))
+        .nullish()
+        .describe("Omítelo para ver todos"),
+    }),
+    execute: async ({ tipo }) => {
+      const tableros = (world.boards || [])
+        .filter((b) => !tipo || BOARD_TYPE[b.type] === tipo)
+        .map((b) => ({
+          nombre: b.name,
+          tipo: BOARD_TYPE[b.type],
+          jira: b.jira,
+          tarjetas: b.total,
+          terminadas: b.done,
+        }));
+      return { total: tableros.length, tableros };
+    },
+  };
+
   return {
-    tools: { buscar_tarjetas, ver_tarjeta, consultar_carga },
+    tools: {
+      buscar_tarjetas,
+      ver_tarjeta,
+      consultar_carga,
+      consultar_tableros,
+    },
     seen,
     opened,
   };

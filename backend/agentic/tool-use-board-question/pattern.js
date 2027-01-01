@@ -96,11 +96,12 @@ const askBoard =
     });
     // El modelo no sabe qué día es: "esta semana" solo significa algo con este dato.
     const asked = `Hoy es ${weekday} ${world.today}.\nPregunta: ${question}`;
-    let { text } = await run.loop({
+    let { text, messages } = await run.loop({
       system: INSTRUCTIONS,
       messages: [{ role: "user", content: asked }],
       tools,
       maxSteps: MAX_STEPS,
+      answerLast: true,
     });
     const queries = () => run.trace.flatMap((s) => s.tools || []);
     const written = !queries().length && parseTextCall(text, tools);
@@ -122,9 +123,27 @@ const askBoard =
       );
     }
     const calls = queries();
+    // Consultó pero no redactó: una llamada más, ya sin herramientas y con lo que volvió.
+    if (!text && calls.length && !failedQueries(calls)) {
+      // De la conversación y no de la traza: la traza recorta cada resultado.
+      const results = messages
+        .filter((m) => m.role === "tool")
+        .flatMap((m) => m.content)
+        .map((p) => `${p.toolName}: ${JSON.stringify(p.output?.value)}`)
+        .join("\n");
+      text = await run.call(
+        INSTRUCTIONS + " La consulta ya está hecha: responde con su resultado.",
+        `${asked}\nResultados:\n${results.slice(0, 12000)}`,
+      );
+    }
     const problem =
       failedQueries(calls) ||
-      answerGate(text, seen, calls.length, JSON.stringify(world.cards));
+      answerGate(
+        text,
+        seen,
+        calls.length,
+        JSON.stringify([world.cards, world.boards]),
+      );
     // Pase lo que pase con el texto, las tarjetas consultadas son datos reales.
     const evidence = world.cards.filter((c) => seen.has(c.ref));
     return problem

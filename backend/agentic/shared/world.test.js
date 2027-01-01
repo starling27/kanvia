@@ -53,7 +53,8 @@ test("arma el mundo con refs cortas, JIRA heredado y notas", () => {
   assert.equal(card.assignees[0].overdue, true);
   assert.deepEqual(card.notes, [{ at: "2026-12-20", text: "Espera" }]);
   assert.deepEqual(card.clients, ["Banco"]);
-  assert.deepEqual(world.boards, [{ name: "Pagos", columns: ["Bloqueado"] }]);
+  assert.deepEqual(world.boards[0].columns, ["Bloqueado"]);
+  assert.equal(world.boards[0].name, "Pagos");
 });
 
 test("el código propio y único es la referencia de la tarjeta", () => {

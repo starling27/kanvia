@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { world } = require("../lab/world");
+const { buildWorld } = require("../shared/world");
 const { fakeRun, callTool } = require("../lab/fake-run");
 const { createBoardTools } = require("../shared/board-tools");
 const { askBoard, answerGate, parseTextCall, MAX_STEPS } = require("./pattern");
@@ -87,7 +88,8 @@ test("el bucle respeta el máximo de pasos y el cupo", async () => {
   const forever = Array(20).fill(callTool("consultar_carga", {}));
   const run = await fakeRun(forever);
   await askBoard("?", world)(run);
-  assert.equal(run.trace.length, MAX_STEPS);
+  // Las vueltas del bucle más el intento final de redactar.
+  assert.equal(run.trace.length, MAX_STEPS + 1);
   const poor = await fakeRun(forever, 2);
   await assert.rejects(askBoard("?", world)(poor), (e) => e.unavailable);
   assert.equal(poor.trace.length, 2);
@@ -167,4 +169,108 @@ test("un código que no existe en ninguna tarjeta es inventado", () => {
   const known = JSON.stringify(world.cards);
   assert.equal(answerGate("Espera a PAG-87.", new Set(), 1, known), undefined);
   assert.match(answerGate("Ver PAG-999.", new Set(), 1, known), /PAG-999/);
+});
+
+// Mundo mínimo con un tablero principal y el proyecto de una de sus tarjetas.
+function relatedWorld(mainCards = 2) {
+  const card = (id, jira, columnId = "c") => ({
+    id,
+    jira,
+    name: id,
+    description: "",
+    columnId,
+    createdAt: new Date(),
+    totalHours: null,
+    clients: [],
+    assignments: [],
+    events: [],
+  });
+  const columns = [
+    { id: "c", name: "Inicio", stageType: "BACKLOG", position: 0 },
+    { id: "d", name: "Fin", stageType: "DONE", position: 1 },
+  ];
+  return buildWorld(
+    [
+      {
+        name: "Principal",
+        type: "PRIMARY",
+        columns,
+        cards: Array.from({ length: mainCards }, (_, i) =>
+          card("p" + i, "ABC-" + (i + 1)),
+        ),
+      },
+      {
+        name: "ABC-1 · Proyecto",
+        type: "SECONDARY",
+        jira: "abc-1",
+        columns,
+        cards: [card("t1", "ABC-1-01"), card("t2", null, "d")],
+      },
+    ],
+    [],
+  );
+}
+const related = (world, question) => createBoardTools(world, { question }).tools;
+
+test("sabe qué tarjeta principal tiene tablero secundario y cuál no", async () => {
+  const tools = related(relatedWorld(), "¿cuáles no tienen tablero secundario?");
+  const sin = await tools.buscar_tarjetas.execute({
+    tieneTableroSecundario: false,
+  });
+  assert.deepEqual(refs(sin), ["ABC-2"]);
+  assert.equal(sin.tarjetas[0].tableroSecundario, "no tiene");
+  const con = await tools.buscar_tarjetas.execute({
+    tieneTableroSecundario: true,
+  });
+  assert.deepEqual(con.tarjetas[0].tableroSecundario, [
+    { nombre: "ABC-1 · Proyecto", tareas: 2, terminadas: 1 },
+  ]);
+});
+
+test("el código del proyecto encuentra también sus tareas", async () => {
+  const tools = related(relatedWorld(), "tareas de ABC-1");
+  const r = await tools.buscar_tarjetas.execute({ jira: "ABC-1" });
+  assert.equal(r.total, 3);
+});
+
+test("ignora el filtro de proyecto si la pregunta no habla de proyectos", async () => {
+  const tools = related(relatedWorld(), "¿qué está pendiente?");
+  const r = await tools.buscar_tarjetas.execute({
+    tieneTableroSecundario: false,
+  });
+  assert.equal(r.total, 4);
+  assert.match(r.aviso, /tieneTableroSecundario/);
+});
+
+test("si no caben en detalle, lista las restantes sin perder ninguna", async () => {
+  const world = relatedWorld(30);
+  const { tools, seen } = createBoardTools(world);
+  const r = await tools.buscar_tarjetas.execute({ tablero: "Principal" });
+  assert.equal(r.total, 30);
+  assert.equal(r.tarjetas.length + r.restantes.length, 30);
+  assert.equal(seen.size, 30);
+});
+
+test("lista los tableros con su tipo y avance", async () => {
+  const { tools } = createBoardTools(relatedWorld());
+  const r = await tools.consultar_tableros.execute({ tipo: "secundario" });
+  assert.deepEqual(r.tableros, [
+    {
+      nombre: "ABC-1 · Proyecto",
+      tipo: "secundario",
+      jira: "abc-1",
+      tarjetas: 2,
+      terminadas: 1,
+    },
+  ]);
+});
+
+test("la última vuelta va sin herramientas y, si queda en blanco, se reintenta redactar", async () => {
+  const run = await fakeRun([
+    callTool("consultar_tableros", {}),
+    "",
+    "Hay un proyecto.",
+  ]);
+  const r = await askBoard("¿qué proyectos hay?", relatedWorld())(run);
+  assert.equal(r.explanation, "Hay un proyecto.");
 });

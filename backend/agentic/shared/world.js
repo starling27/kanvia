@@ -26,6 +26,39 @@ function buildWorld(boards, people, now = new Date()) {
   // una referencia automática nunca debe hacerse pasar por un código real.
   const reservedRefs = new Set(uses.keys());
 
+  // Relación entre tableros, igual que en la pantalla: un tablero secundario es el
+  // proyecto de las tarjetas principales que tienen su mismo código JIRA.
+  const summaries = boards.map((board) => {
+    const done = new Set(
+      board.columns.filter((c) => c.stageType === "DONE").map((c) => c.id),
+    );
+    return {
+      name: board.name,
+      type: board.type,
+      jira: board.jira || null,
+      total: board.cards.length,
+      done: board.cards.filter((c) => done.has(c.columnId)).length,
+      columns: [...board.columns]
+        .filter((c) => !c.archivedAt)
+        .sort((a, z) => a.position - z.position)
+        .map((c) => c.name),
+    };
+  });
+  const projectsOf = (jira) =>
+    summaries
+      .filter(
+        (b) =>
+          b.type === "SECONDARY" &&
+          b.jira &&
+          jira &&
+          refKey(b.jira) === refKey(jira),
+      )
+      .map(({ name, total, done }) => ({
+        nombre: name,
+        tareas: total,
+        terminadas: done,
+      }));
+
   const cards = boards
     .flatMap((board) => {
       const clients = new Map(
@@ -38,6 +71,10 @@ function buildWorld(boards, people, now = new Date()) {
         jira: c.jira || board.jira || null,
         description: c.description,
         board: board.name,
+        // Tarea de un tablero secundario: a qué proyecto pertenece.
+        project: board.type === "SECONDARY" ? board.jira || null : null,
+        // Tarjeta de un tablero principal: sus tableros de proyecto (vacío si no tiene).
+        secondary: board.type === "PRIMARY" ? projectsOf(c.jira) : undefined,
         column: c.column,
         meaning: MEANING[c.stageType],
         stageDays: c.stageDays,
@@ -71,13 +108,7 @@ function buildWorld(boards, people, now = new Date()) {
     });
   return {
     today: now.toISOString().slice(0, 10),
-    boards: boards.map((b) => ({
-      name: b.name,
-      columns: [...b.columns]
-        .filter((c) => !c.archivedAt)
-        .sort((a, z) => a.position - z.position)
-        .map((c) => c.name),
-    })),
+    boards: summaries,
     cards,
     people,
   };

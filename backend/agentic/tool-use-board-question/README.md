@@ -6,7 +6,8 @@
 - **Por qué herramientas:** el modelo no conoce el tablero. Sin ellas, inventa o se niega.
 - **Modelo:** elige herramienta y filtros, y redacta la respuesta.
 - **Código:** filtra, cuenta y suma (`../shared/board-tools.js`). `answerGate` descarta respuestas sin consulta o con tarjetas que no se vieron.
-- **Límites:** el gate no detecta una frase mal redactada; por eso la pantalla muestra también las tarjetas consultadas. Máximo 5 pasos y cada paso descuenta una llamada.
+- **Límites:** el gate no detecta una frase mal redactada; por eso la pantalla muestra también las tarjetas consultadas. Máximo 5 pasos; el último va sin herramientas para obligar a redactar, y cada paso descuenta una llamada.
+- **Proyectos:** cada tarjeta principal indica su tablero secundario (mismo código JIRA) con tareas y terminadas; `buscar_tarjetas` filtra por `tieneTableroSecundario` y `consultar_tableros` lista los tableros. El cruce lo hace el código, no el modelo.
 - **Ruta:** `POST /api/agentic/ask` con `{ "question": "..." }` (ADMIN).
 
 ## Practicar

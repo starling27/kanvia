@@ -72,7 +72,15 @@ function createRun({
     // Un bucle: el modelo pide herramientas, el código las ejecuta y le devuelve lo observado.
     // Se detiene cuando el modelo responde sin pedir nada, al llegar a maxSteps o si done() es true.
     // Devuelve también los mensajes, por si el patrón necesita retomar la conversación.
-    async loop({ system, messages, tools, maxSteps, done = () => false }) {
+    // Con answerLast, la última vuelta va sin herramientas: obliga a redactar con lo leído.
+    async loop({
+      system,
+      messages,
+      tools,
+      maxSteps,
+      done = () => false,
+      answerLast = false,
+    }) {
       let started = Date.now();
       const result = await generate({
         model,
@@ -85,10 +93,12 @@ function createRun({
         tools,
         stopWhen: [({ steps }) => steps.length >= maxSteps, () => done()],
         // Cada vuelta es una llamada al modelo, así que cada vuelta descuenta cupo.
-        prepareStep: async () => {
+        prepareStep: async ({ stepNumber }) => {
           await spend();
           started = Date.now();
-          return undefined;
+          return answerLast && stepNumber === maxSteps - 1
+            ? { activeTools: [] }
+            : undefined;
         },
         onStepEnd: ({ content, text, usage }) =>
           record({

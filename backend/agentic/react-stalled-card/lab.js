@@ -75,7 +75,9 @@ module.exports = {
               content: `Hoy es ${world.today}. ¿Por qué está detenida la tarjeta ${START}?`,
             },
           ],
-          tools: createBoardTools(world).tools,
+          tools: (({ consultar_tableros, ...tools }) => tools)(
+            createBoardTools(world).tools,
+          ),
           maxSteps: MAX_STEPS,
         });
         return { output: text || "(sin respuesta)", checks: auditText(text) };

@@ -178,7 +178,9 @@ function causeFacts(card) {
 }
 
 const diagnoseCard = (cardRef, world) => async (run) => {
-  const { tools, opened } = createBoardTools(world);
+  const { tools: all, opened } = createBoardTools(world);
+  // El diagnóstico sigue la cadena entre tarjetas: no necesita el listado de tableros.
+  const { consultar_tableros: _, ...tools } = all;
   const warned = new Set();
   let diagnosis = null;
 
