@@ -47,6 +47,7 @@ const summary = (card) => ({
   clientes: card.clients,
   responsables: card.assignees.map((a) => ({
     nombre: a.name,
+    tipo: a.kind === "VIRTUAL" ? "virtual" : "real",
     vence: a.dueDate,
     vencida: a.overdue,
     cumplida: a.completed,
@@ -127,7 +128,7 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
       sinResponsable: z
         .boolean()
         .nullish()
-        .describe("true: solo las que no tienen responsable"),
+        .describe("true: sin desarrollador real; incluye tarjetas con equipos virtuales"),
       venceDesde: z.string().nullish().describe("Fecha AAAA-MM-DD, inclusive"),
       venceHasta: z.string().nullish().describe("Fecha AAAA-MM-DD, inclusive"),
     }),
@@ -179,7 +180,8 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
           (!f.significado || c.meaning === f.significado) &&
           (!f.tablero || matches(c.board, f.tablero)) &&
           (!f.columna || matches(c.column, f.columna)) &&
-          (!f.sinResponsable || !c.assignees.length) &&
+          (!f.sinResponsable ||
+            !c.assignees.some((a) => a.kind !== "VIRTUAL")) &&
           (!byAssignment ||
             c.assignees.some(
               (a) =>
@@ -247,7 +249,7 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
   const consultar_carga = {
     description:
       "Horas pendientes, capacidad semanal y compromisos vencidos por persona. " +
-      "No cuenta lo cumplido ni lo terminado. Las sumas ya están hechas: no las recalcules.",
+      "No cuenta equipos virtuales, lo cumplido ni lo terminado. Las sumas ya están hechas: no las recalcules.",
     inputSchema: z.object({
       responsable: z
         .string()
@@ -259,12 +261,25 @@ function createBoardTools(world, { actionableErrors = true, question } = {}) {
       if (problem) return problem;
       return {
         personas: names
+          .filter(
+            (name) =>
+              world.people.some(
+                (p) => p.name === name && p.kind !== "VIRTUAL",
+              ) ||
+              world.cards.some((c) =>
+                c.assignees.some(
+                  (a) => a.name === name && a.kind !== "VIRTUAL",
+                ),
+              ),
+          )
           .filter((name) => !responsable || matches(name, responsable))
           .map((name) => {
             const pending = world.cards
               .filter((c) => c.meaning !== "terminada")
               .flatMap((c) => c.assignees)
-              .filter((a) => a.name === name && !a.completed);
+              .filter(
+                (a) => a.name === name && a.kind !== "VIRTUAL" && !a.completed,
+              );
             return {
               nombre: name,
               horasPendientes: pending.reduce((n, a) => n + (a.hours || 0), 0),

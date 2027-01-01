@@ -29,6 +29,7 @@ function projectProgress(board, now = new Date()) {
     const assignments = c.assignments.map((a) => ({
       personId: a.personId,
       name: a.person.name,
+      kind: a.person.kind || "REAL",
       hours: a.hours == null ? null : Number(a.hours),
       dueDate: a.dueDate?.toISOString().slice(0, 10) || null,
       completed: !!a.completedAt,
@@ -44,6 +45,7 @@ function projectProgress(board, now = new Date()) {
         e.data.people.map((p) => ({
           at: e.createdAt,
           personId: p.id,
+          kind: p.kind || "REAL",
           date: p.date || null,
           columnId: e.data.column.id,
         })),
@@ -82,8 +84,17 @@ function projectProgress(board, now = new Date()) {
         })),
       signals: [
         ...(column?.stageType === "BLOCKED" ? ["Bloqueada"] : []),
-        ...(assignments.some((a) => a.overdue)
+        ...(assignments.some((a) => a.overdue && a.kind !== "VIRTUAL")
           ? ["Compromiso vencido sin cumplimiento confirmado"]
+          : []),
+        ...(assignments.some((a) => a.overdue && a.kind === "VIRTUAL")
+          ? ["Compromiso de equipo externo vencido"]
+          : []),
+        ...(column?.stageType !== "DONE" &&
+        assignments.some(
+          (a) => a.kind === "VIRTUAL" && !a.dueDate && !a.completed,
+        )
+          ? ["Compromiso de equipo externo pendiente de definir"]
           : []),
         ...(column?.stageType === "IN_PROGRESS" && !assignments.length
           ? ["En desarrollo sin responsable"]

@@ -31,7 +31,30 @@ function cardFindings(card) {
       evidence,
       action,
     });
-  const late = card.assignments.filter((a) => a.overdue);
+  const late = card.assignments.filter(
+    (a) => a.overdue && a.kind !== "VIRTUAL",
+  );
+  const externalLate = card.assignments.filter(
+    (a) => a.overdue && a.kind === "VIRTUAL",
+  );
+  if (externalLate.length)
+    add(
+      "alto",
+      "Compromiso externo vencido: " +
+        externalLate.map((a) => `${a.name} (${a.dueDate})`).join(", "),
+      "Hacer seguimiento con el equipo externo y confirmar una nueva fecha o su cumplimiento.",
+    );
+  if (
+    card.stageType !== "DONE" &&
+    card.assignments.some(
+      (a) => a.kind === "VIRTUAL" && !a.dueDate && !a.completed,
+    )
+  )
+    add(
+      "medio",
+      "Compromiso de equipo externo sin fecha.",
+      "Acordar la fecha con el equipo externo.",
+    );
   if (late.length)
     add(
       "alto",

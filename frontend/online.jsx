@@ -64,6 +64,14 @@ function App() {
   }, [active, user?.id]);
   const admin = user?.role === "ADMIN";
   const board = data?.boards.find((b) => b.id === active);
+  const moveTarget = board?.columns.find((c) => c.id === pendingMove?.columnId);
+  const incompatibleVirtualMove =
+    !!pendingMove &&
+    (pendingMove.saveArgs?.[0].links || pendingMove.card.links).some(
+      (a) => a.kind === "VIRTUAL",
+    ) &&
+    (!moveTarget?.allowVirtualAssignees ||
+      moveTarget.stageType === "IN_PROGRESS");
   const close = () => setModal(null);
   async function refresh() {
     const snapshot = await api("/snapshot");
@@ -212,7 +220,11 @@ function App() {
           .includes(query.toLowerCase())) &&
       (!filters.people ||
         (filters.people === "__unassigned__"
-          ? !card.links.length
+          ? !card.links.some(
+              (a) =>
+                (a.kind || data.people.find((p) => p.id === a.id)?.kind) !==
+                "VIRTUAL",
+            )
           : card.links.some((a) => a.id === filters.people))) &&
       (!filters.clients || card.clients.includes(filters.clients))
     );
@@ -579,6 +591,7 @@ function App() {
                 columns: b.columns.map((c) => ({
                   name: c.name,
                   stageType: c.stageType || "OTHER",
+                  allowVirtualAssignees: !!c.allowVirtualAssignees,
                 })),
                 lanes: b.lanes.map((l) => l.name),
               });
@@ -717,7 +730,7 @@ function App() {
                 className={
                   "btn " + (clear ? "clear-assignees" : "keep-assignees")
                 }
-                disabled={busy}
+                disabled={busy || (!clear && incompatibleVirtualMove)}
                 onClick={() =>
                   run(async () => {
                     if (pendingMove.saveArgs)
@@ -738,6 +751,12 @@ function App() {
               </button>
             ))}
           </div>
+          {incompatibleVirtualMove && (
+            <p className="warning" role="status">
+              La etapa de destino no admite responsables virtuales. Retíralos
+              para mover la tarjeta o cancela con la X.
+            </p>
+          )}
         </Dialog>
       )}
       {modal?.kind === "directory" && (
@@ -1040,6 +1059,7 @@ function Detail({
   );
 }
 function Directory({ type, data, admin, run, close, refresh, select }) {
+  const [editingKind, setEditingKind] = useState("REAL");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
@@ -1052,6 +1072,7 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
   const [selected, setSelected] = useState(null),
     [editing, setEditing] = useState(null);
   const beginEdit = (item) => {
+    setEditingKind(item.kind || "REAL");
     setSaveError("");
     setNotice("");
     setEditing(item);
@@ -1080,11 +1101,13 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
               try {
                 const body = { name: f.get("name"), color: editing.color ?? 0 };
                 if (type === "people") {
+                  body.kind = editingKind;
                   body.weeklyHours =
-                    f.get("weeklyHours") === ""
+                    editingKind === "VIRTUAL" || f.get("weeklyHours") === ""
                       ? null
                       : Number(f.get("weeklyHours"));
-                  body.clientIds = f.getAll("clients");
+                  body.clientIds =
+                    editingKind === "VIRTUAL" ? [] : f.getAll("clients");
                 }
                 if (editing.id)
                   await api("/admin/" + type + "/" + editing.id, "PUT", body);
@@ -1093,7 +1116,7 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
                     "/" + type,
                     "POST",
                     type === "people"
-                      ? { name: body.name, color: body.color }
+                      ? { name: body.name, color: body.color, kind: body.kind }
                       : body,
                   );
                   if (type === "people")
@@ -1132,6 +1155,26 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
             />
           </label>
           {type === "people" && (
+            <label>
+              Tipo de responsable
+              <select
+                aria-label="Tipo de responsable"
+                value={editingKind}
+                onChange={(e) => setEditingKind(e.target.value)}
+              >
+                <option value="REAL">Real · persona del equipo</option>
+                <option value="VIRTUAL">Virtual · equipo externo</option>
+              </select>
+            </label>
+          )}
+          {type === "people" && editingKind === "VIRTUAL" && (
+            <p className="notice">
+              Equipo externo sin cuenta de acceso. Capacidad, horas y
+              porcentaje: no aplica. Sus compromisos se definen por tarjeta y
+              por etapa.
+            </p>
+          )}
+          {type === "people" && editingKind !== "VIRTUAL" && (
             <>
               <label>
                 Capacidad semanal (horas)
@@ -1172,13 +1215,18 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
             className="btn"
             onClick={() =>
               run(async () => {
-                await api(
-                  "/admin/structure/people/" + editing.id + "/archive",
-                  "POST",
-                  { archived: true },
-                );
-                setEditing(null);
-                await refresh();
+                try {
+                  setSaveError("");
+                  await api(
+                    "/admin/structure/people/" + editing.id + "/archive",
+                    "POST",
+                    { archived: true },
+                  );
+                  setEditing(null);
+                  await refresh();
+                } catch (error) {
+                  setSaveError(error.message);
+                }
               })
             }
           >
@@ -1241,8 +1289,15 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
             key: "name",
             title: "Nombre",
             render: (item) => (
-              <button className="table-name" onClick={() => setSelected(item)}>
+              <button
+                className="table-name"
+                aria-label={item.name}
+                onClick={() => setSelected(item)}
+              >
                 {item.name}
+                {item.kind === "VIRTUAL" && (
+                  <span className="virtual-badge">Virtual</span>
+                )}
               </button>
             ),
           },
@@ -1252,9 +1307,11 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
                   key: "capacity",
                   title: "Capacidad semanal",
                   render: (item) =>
-                    item.weeklyHours == null
-                      ? "Sin definir"
-                      : hoursText(item.weeklyHours),
+                    item.kind === "VIRTUAL"
+                      ? "No aplica · Virtual"
+                      : item.weeklyHours == null
+                        ? "Sin definir"
+                        : hoursText(item.weeklyHours),
                 },
                 {
                   key: "clients",
@@ -1330,6 +1387,9 @@ function Directory({ type, data, admin, run, close, refresh, select }) {
 }
 function Structure({ modal, board, run, close, refresh }) {
   const c = modal.col;
+  const [stage, setStage] = useState(c?.stageType || "OTHER");
+  const [allowVirtual, setAllowVirtual] = useState(!!c?.allowVirtualAssignees);
+  const [localError, setLocalError] = useState("");
   return (
     <Dialog
       title={
@@ -1343,39 +1403,54 @@ function Structure({ modal, board, run, close, refresh }) {
       }
       close={close}
     >
+      {localError && (
+        <p className="warning" role="alert">
+          {localError}
+        </p>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           run(async () => {
-            if (c) {
-              await api("/admin/structure/columns/" + c.id, "PATCH", {
-                name: f.get("name"),
-                stageType: f.get("stageType"),
-              });
-              await api("/columns/" + c.id + "/wip", "PUT", {
-                wipLimit: f.get("limit") === "" ? null : Number(f.get("limit")),
-              });
-            } else if (modal.kind === "boardsettings")
-              await api("/admin/structure/boards/" + board.id, "PATCH", {
-                name: f.get("name"),
-                type: f.get("boardType"),
-                jira: f.get("boardJira"),
-              });
-            else
-              await api(
-                "/admin/boards/" + board.id + "/" + modal.type,
-                "POST",
-                {
+            try {
+              if (c) {
+                await api("/admin/structure/columns/" + c.id, "PATCH", {
                   name: f.get("name"),
-                  color: 0,
-                  ...(modal.type === "columns"
-                    ? { stageType: f.get("stageType") }
-                    : {}),
-                },
-              );
-            close();
-            await refresh();
+                  stageType: f.get("stageType"),
+                  allowVirtualAssignees: allowVirtual,
+                });
+                await api("/columns/" + c.id + "/wip", "PUT", {
+                  wipLimit:
+                    f.get("limit") === "" ? null : Number(f.get("limit")),
+                });
+              } else if (modal.kind === "boardsettings")
+                await api("/admin/structure/boards/" + board.id, "PATCH", {
+                  name: f.get("name"),
+                  type: f.get("boardType"),
+                  jira: f.get("boardJira"),
+                });
+              else
+                await api(
+                  "/admin/boards/" + board.id + "/" + modal.type,
+                  "POST",
+                  {
+                    name: f.get("name"),
+                    color: 0,
+                    ...(modal.type === "columns"
+                      ? {
+                          stageType: f.get("stageType"),
+                          allowVirtualAssignees: allowVirtual,
+                        }
+                      : {}),
+                  },
+                );
+              close();
+              await refresh();
+            } catch (error) {
+              setLocalError(error.message);
+              throw error;
+            }
           });
         }}
       >
@@ -1396,7 +1471,29 @@ function Structure({ modal, board, run, close, refresh }) {
           />
         )}
         {(c || modal.type === "columns") && (
-          <StageSelect defaultValue={c?.stageType || "OTHER"} />
+          <>
+            <StageSelect
+              value={stage}
+              onChange={(e) => {
+                setStage(e.target.value);
+                if (e.target.value === "IN_PROGRESS") setAllowVirtual(false);
+              }}
+            />
+            <label className="checkrow">
+              <input
+                type="checkbox"
+                aria-label="Permitir responsables virtuales"
+                checked={allowVirtual}
+                disabled={stage === "IN_PROGRESS"}
+                onChange={(e) => setAllowVirtual(e.target.checked)}
+              />
+              Permitir responsables virtuales
+            </label>
+            <p className="muted">
+              Actívalo para pruebas, bloqueos o resolución de dudas. Desarrollo
+              solo admite responsables reales o tarjetas sin asignar.
+            </p>
+          </>
         )}
         {c && (
           <label>
@@ -1528,6 +1625,8 @@ function Structure({ modal, board, run, close, refresh }) {
   );
 }
 function ArchivePanel({ data, run, close, refresh }) {
+  const [pendingRestore, setPendingRestore] = useState(null);
+  const [localError, setLocalError] = useState("");
   const [destinations, setDestinations] = useState({});
   const [archive, setArchive] = useState(null);
   useEffect(() => {
@@ -1539,8 +1638,59 @@ function ArchivePanel({ data, run, close, refresh }) {
         }),
       );
   }, []);
+  async function restoreCard(card, clearVirtualAssignees = false) {
+    setLocalError("");
+    try {
+      await api("/cards/" + card.id + "/archive", "POST", {
+        version: card.version,
+        archived: false,
+        ...destinations[card.id],
+        clearVirtualAssignees,
+      });
+      setPendingRestore(null);
+      setArchive(await api("/admin/archive"));
+      await refresh();
+    } catch (error) {
+      if (error.code === "VIRTUAL_RESTORE_REQUIRES_CLEAR")
+        setPendingRestore(card);
+      else {
+        setLocalError(error.message);
+        throw error;
+      }
+    }
+  }
+  if (pendingRestore)
+    return (
+      <Dialog
+        title="Responsables virtuales al restaurar"
+        close={() => setPendingRestore(null)}
+      >
+        <p>
+          La tarjeta <strong>{pendingRestore.name}</strong> tiene responsables
+          virtuales incompatibles con su destino o que ya están archivados.
+          Puedes restaurarla retirando esas asignaciones. Su historial se
+          conserva.
+        </p>
+        {localError && (
+          <p className="warning" role="alert">
+            {localError}
+          </p>
+        )}
+        <button
+          className="btn clear-assignees"
+          onClick={() => run(() => restoreCard(pendingRestore, true))}
+        >
+          Retirar virtuales y restaurar
+        </button>
+      </Dialog>
+    );
   return (
     <Dialog wide title="Archivo" close={close}>
+      {localError && (
+        <p className="warning" role="alert">
+          {localError}
+        </p>
+      )}
       {archive ? (
         ["cards", "boards", "columns", "lanes", "people"].map((type) => (
           <section key={type}>
@@ -1608,12 +1758,7 @@ function ArchivePanel({ data, run, close, refresh }) {
                   className="btn"
                   onClick={() =>
                     run(async () => {
-                      if (type === "cards")
-                        await api("/cards/" + x.id + "/archive", "POST", {
-                          version: x.version,
-                          archived: false,
-                          ...destinations[x.id],
-                        });
+                      if (type === "cards") return restoreCard(x);
                       else
                         await api(
                           "/admin/structure/" + type + "/" + x.id + "/archive",
@@ -1785,7 +1930,7 @@ function Administration({ run, close, refresh, data }) {
             <select name="personId">
               <option value="">Sin vincular</option>
               {data.people
-                .filter((p) => !p.archivedAt)
+                .filter((p) => !p.archivedAt && p.kind !== "VIRTUAL")
                 .map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}

@@ -10,6 +10,11 @@ const {
   error,
 } = require("./application/cards");
 const { adminOrService: admin } = require("./permissions");
+const {
+  lockPolicy,
+  checkAssignments,
+  isVirtual,
+} = require("./application/assignment-policy");
 module.exports = (prisma) => {
   const router = express.Router();
   const run = (fn) => (req, res, next) =>
@@ -31,6 +36,7 @@ module.exports = (prisma) => {
                   .object({
                     name: z.string().trim().min(1).max(90),
                     stageType: stageType.default("OTHER"),
+                    allowVirtualAssignees: z.boolean().default(false),
                   })
                   .strict(),
               ]),
@@ -47,13 +53,28 @@ module.exports = (prisma) => {
             type: body.type,
             jira: body.jira || null,
             columns: {
-              create: body.columns.map((column, position) => ({
-                name: typeof column === "string" ? column : column.name,
-                stageType:
-                  typeof column === "string" ? "OTHER" : column.stageType,
-                position,
-                color: position % 8,
-              })),
+              create: body.columns.map((column, position) => {
+                if (
+                  typeof column !== "string" &&
+                  column.stageType === "IN_PROGRESS" &&
+                  column.allowVirtualAssignees
+                )
+                  throw error(
+                    400,
+                    "Desarrollo no admite responsables virtuales",
+                  );
+                return {
+                  name: typeof column === "string" ? column : column.name,
+                  stageType:
+                    typeof column === "string" ? "OTHER" : column.stageType,
+                  allowVirtualAssignees:
+                    typeof column === "string"
+                      ? false
+                      : column.allowVirtualAssignees,
+                  position,
+                  color: position % 8,
+                };
+              }),
             },
             lanes: {
               create: body.lanes.map((name, position) => ({
@@ -149,23 +170,64 @@ module.exports = (prisma) => {
     run(async (req, res) => {
       const version = z.number().int().nonnegative().parse(req.body.version);
       const archived = z.boolean().parse(req.body.archived);
+      const clearVirtualAssignees = z
+        .boolean()
+        .default(false)
+        .parse(req.body.clearVirtualAssignees);
       const current = await prisma.$transaction(async (tx) => {
+        await lockPolicy(tx);
         const card = await tx.card.findUniqueOrThrow({
           where: { id: req.params.id },
+          include: { assignments: { include: { person: true } } },
         });
-        await lockColumns(tx, [card.columnId]);
+        const columnId =
+          !archived && typeof req.body.columnId === "string"
+            ? req.body.columnId
+            : card.columnId;
+        const laneId =
+          !archived && typeof req.body.laneId === "string"
+            ? req.body.laneId
+            : card.laneId;
+        await lockColumns(tx, [card.columnId, columnId]);
         const column = await tx.column.findUniqueOrThrow({
-          where: { id: card.columnId },
+          where: { id: columnId },
           include: { board: true },
         });
         const lane = await tx.lane.findUniqueOrThrow({
-          where: { id: card.laneId },
+          where: { id: laneId },
         });
+        if (column.boardId !== card.boardId || lane.boardId !== card.boardId)
+          throw error(400, "Destino inválido");
         if (
           !archived &&
           (column.archivedAt || lane.archivedAt || column.board.archivedAt)
         )
           throw error(409, "El destino original está archivado");
+        if (!archived) {
+          const virtuals = card.assignments.filter((a) => isVirtual(a.person));
+          const remaining = clearVirtualAssignees
+            ? card.assignments.filter((a) => !isVirtual(a.person))
+            : card.assignments;
+          try {
+            await checkAssignments(tx, column, remaining, {
+              allowArchivedReal: true,
+            });
+          } catch (cause) {
+            if (virtuals.length && !clearVirtualAssignees)
+              throw Object.assign(
+                error(
+                  409,
+                  "Para restaurar esta tarjeta debe retirar sus responsables virtuales incompatibles",
+                ),
+                { publicCode: "VIRTUAL_RESTORE_REQUIRES_CLEAR" },
+              );
+            throw cause;
+          }
+          if (clearVirtualAssignees && virtuals.length)
+            await tx.assignment.deleteMany({
+              where: { id: { in: virtuals.map((a) => a.id) } },
+            });
+        }
         const result = await tx.card.updateMany({
           where: { id: card.id, version },
           data: {
@@ -253,10 +315,16 @@ module.exports = (prisma) => {
         .object({
           name: z.string().trim().min(1).max(90),
           color: z.number().int().min(0).max(7).default(0),
+          kind: z.enum(["REAL", "VIRTUAL"]).default("REAL"),
           weeklyHours: z.number().nonnegative().max(168).optional(),
         })
         .strict()
         .parse(req.body);
+      if (data.kind === "VIRTUAL" && data.weeklyHours != null)
+        throw error(
+          400,
+          "Los responsables virtuales no admiten capacidad semanal",
+        );
       res.status(201).json(await prisma.person.create({ data }));
     }),
   );

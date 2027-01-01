@@ -13,6 +13,11 @@ enum Role {
   SERVICE
 }
 
+enum PersonKind {
+  REAL
+  VIRTUAL
+}
+
 model User {
   id           String       @id @default(uuid())
   username     String       @unique
@@ -49,6 +54,7 @@ model Person {
   id            String         @id @default(uuid())
   name          String
   color         Int            @default(0)
+  kind          PersonKind     @default(REAL)
   weeklyHours   Decimal?       @db.Decimal(9, 2)
   archivedAt    DateTime?
   user          User?
@@ -90,6 +96,7 @@ model Column {
   board      Board     @relation(fields: [boardId], references: [id])
   name       String
   stageType  String    @default("OTHER")
+  allowVirtualAssignees Boolean @default(false)
   color      Int       @default(0)
   position   Int
   wipLimit   Int?

@@ -4,6 +4,12 @@ const { z } = require("zod");
 const { boardType, stageType, jira } = require("./domain/board");
 const { error, lockColumns, reconcile } = require("./application/cards");
 const { adminOrService } = require("./permissions");
+const {
+  lockPolicy,
+  checkUserPerson,
+  isVirtual,
+  allowsVirtual,
+} = require("./application/assignment-policy");
 const safeUser = {
   id: true,
   name: true,
@@ -39,16 +45,21 @@ module.exports = (prisma) => {
         .strict()
         .parse(req.body);
       const { password, ...values } = body;
+      const passwordHash = await argon2.hash(password, {
+        type: argon2.argon2id,
+      });
       res.status(201).json(
-        await prisma.user.create({
-          data: {
-            ...values,
-            passwordHash: await argon2.hash(password, {
-              type: argon2.argon2id,
-            }),
-            mustChangePassword: true,
-          },
-          select: safeUser,
+        await prisma.$transaction(async (tx) => {
+          await lockPolicy(tx, true);
+          await checkUserPerson(tx, values.personId);
+          return tx.user.create({
+            data: {
+              ...values,
+              passwordHash,
+              mustChangePassword: true,
+            },
+            select: safeUser,
+          });
         }),
       );
     }),
@@ -73,6 +84,9 @@ module.exports = (prisma) => {
         throw error(400, "La cuenta de servicio conserva su rol");
       res.json(
         await prisma.$transaction(async (tx) => {
+          await lockPolicy(tx, true);
+          if (values.personId !== undefined)
+            await checkUserPerson(tx, values.personId);
           await tx.session.deleteMany({ where: { userId: req.params.id } });
           await tx.apiToken.updateMany({
             where: { userId: req.params.id, revokedAt: null },
@@ -95,6 +109,7 @@ module.exports = (prisma) => {
           name: label,
           color: z.number().int().min(0).max(7),
           weeklyHours: z.number().nonnegative().max(168).nullable(),
+          kind: z.enum(["REAL", "VIRTUAL"]).optional(),
           clientIds: z.array(z.string()),
         })
         .strict()
@@ -102,6 +117,34 @@ module.exports = (prisma) => {
       const { clientIds, ...values } = body;
       res.json(
         await prisma.$transaction(async (tx) => {
+          await lockPolicy(tx, true);
+          const old = await tx.person.findUniqueOrThrow({
+            where: { id: req.params.id },
+          });
+          const kind = values.kind ?? old.kind;
+          if (kind === "VIRTUAL" && values.weeklyHours != null)
+            throw error(
+              400,
+              "Los responsables virtuales no admiten capacidad semanal",
+            );
+          if (kind !== old.kind) {
+            const active = await tx.assignment.count({
+              where: { personId: old.id, card: { archivedAt: null } },
+            });
+            if (active)
+              throw error(
+                409,
+                "Retire las asignaciones de tarjetas activas antes de cambiar el tipo de responsable",
+              );
+            if (
+              kind === "VIRTUAL" &&
+              (await tx.user.count({ where: { personId: old.id } }))
+            )
+              throw error(
+                409,
+                "Desvincule la cuenta de acceso antes de convertir el responsable en virtual",
+              );
+          }
           const person = await tx.person.update({
             where: { id: req.params.id },
             data: values,
@@ -137,10 +180,13 @@ module.exports = (prisma) => {
         .object({
           name: label,
           stageType: stageType.default("OTHER"),
+          allowVirtualAssignees: z.boolean().default(false),
           color: z.number().int().min(0).max(7).default(0),
         })
         .strict()
         .parse(req.body);
+      if (body.stageType === "IN_PROGRESS" && body.allowVirtualAssignees)
+        throw error(400, "Desarrollo no admite responsables virtuales");
       const position = await prisma.column.count({
         where: { boardId: req.params.id },
       });
@@ -184,6 +230,7 @@ module.exports = (prisma) => {
           type: boardType.optional(),
           jira: jira.optional(),
           stageType: stageType.optional(),
+          allowVirtualAssignees: z.boolean().optional(),
         })
         .strict()
         .parse(req.body);
@@ -192,13 +239,43 @@ module.exports = (prisma) => {
       if (
         (model !== "board" &&
           (values.type !== undefined || values.jira !== undefined)) ||
-        (model !== "column" && values.stageType !== undefined)
+        (model !== "column" &&
+          (values.stageType !== undefined ||
+            values.allowVirtualAssignees !== undefined))
       )
         throw error(400, "Campos no válidos para este elemento");
       res.json(
-        await prisma[model].update({
-          where: { id: req.params.id },
-          data: values,
+        await prisma.$transaction(async (tx) => {
+          await lockPolicy(tx, true);
+          if (model === "column") {
+            await lockColumns(tx, [req.params.id]);
+            const old = await tx.column.findUniqueOrThrow({
+              where: { id: req.params.id },
+            });
+            if ((values.stageType ?? old.stageType) === "IN_PROGRESS") {
+              if (values.allowVirtualAssignees === true)
+                throw error(400, "Desarrollo no admite responsables virtuales");
+              values.allowVirtualAssignees = false;
+            }
+            if (!allowsVirtual({ ...old, ...values })) {
+              const active = await tx.card.count({
+                where: {
+                  columnId: old.id,
+                  archivedAt: null,
+                  assignments: { some: { person: { kind: "VIRTUAL" } } },
+                },
+              });
+              if (active)
+                throw error(
+                  409,
+                  "Retire o reasigne los responsables virtuales de las tarjetas activas antes de cambiar esta columna",
+                );
+            }
+          }
+          return tx[model].update({
+            where: { id: req.params.id },
+            data: values,
+          });
         }),
       );
     }),
@@ -216,6 +293,7 @@ module.exports = (prisma) => {
       const archived = z.boolean().parse(req.body.archived);
       res.json(
         await prisma.$transaction(async (tx) => {
+          await lockPolicy(tx, true);
           // Serialize structural archiving with all card writes.
           await tx.$executeRawUnsafe(
             'LOCK TABLE "Column" IN SHARE ROW EXCLUSIVE MODE',
@@ -223,6 +301,16 @@ module.exports = (prisma) => {
           const row = await tx[model].findUniqueOrThrow({
             where: { id: req.params.id },
           });
+          if (archived && model === "person" && isVirtual(row)) {
+            const count = await tx.assignment.count({
+              where: { personId: row.id, card: { archivedAt: null } },
+            });
+            if (count)
+              throw error(
+                409,
+                `Reasigne o retire este responsable virtual de ${count} tarjeta(s) activa(s) antes de archivarlo`,
+              );
+          }
           if (model !== "person") {
             const columns = await tx.column.findMany({
               where:

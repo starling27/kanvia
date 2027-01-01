@@ -248,6 +248,7 @@ app.use((error, req, res, next) => {
         : error.name === "ZodError"
           ? "Datos inválidos"
           : "Error interno",
+      ...(error.publicCode ? { code: error.publicCode } : {}),
     });
 });
 

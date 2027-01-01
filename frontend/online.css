@@ -239,3 +239,5 @@ dialog {
 .trail li:last-child::after { display: none; }
 .trail .cause::before { border-color: var(--indigo); background: var(--indigo); }
 .trail blockquote { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+ .virtual-badge { display: inline-block; margin-left: .5rem; padding: .1rem .45rem; border-radius: .4rem; background: #ede9fe; color: #5b21b6; font-size: .75rem; font-weight: 600; }
+ .external-owners { padding: .25rem 0; color: #5b21b6; font-size: .78rem; overflow-wrap: anywhere; }

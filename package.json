@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "description": "Kanvia multiusuario con PostgreSQL",
   "scripts": {
-    "test": "npm run build:online && npm run test:api && node tests/online.cjs && node tests/projects.cjs",
+    "test": "npm run build:online && npm run test:api && node tests/online.cjs && node tests/projects.cjs && node tests/virtual.cjs",
     "build": "npm run build:online",
     "preview": "npm run build && node test.cjs",
     "start": "node backend/server.js",

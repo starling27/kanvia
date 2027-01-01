@@ -45,6 +45,7 @@ function buildWorld(boards, people, now = new Date()) {
         clients: clients.get(c.id),
         assignees: c.assignments.map((a) => ({
           name: a.name,
+          kind: a.kind,
           hours: a.hours,
           dueDate: a.dueDate,
           completed: a.completed,
@@ -112,6 +113,7 @@ async function loadWorld(prisma) {
     boards,
     people.map((p) => ({
       name: p.name,
+      kind: p.kind || "REAL",
       weeklyHours: p.weeklyHours == null ? null : Number(p.weeklyHours),
     })),
   );

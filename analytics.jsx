@@ -157,7 +157,21 @@ export function Timeline({ card }) {
               {date(e.at, true)}
               {i === history.length - 1 && <em>Actual</em>}
             </div>
-            <strong>{e.type==="NOTE"?"Nota de seguimiento":e.type==="COMPLETION"?"Confirmación de compromiso":e.type==="ARCHIVED"?"Tarjeta archivada":e.type==="RESTORED"?"Tarjeta restaurada":changeTitle(e, history[i - 1], card.partial)}</strong>{e.note&&<p className="whitespace-pre-wrap">{e.note}</p>}<small>{e.actor || "Registro local"} · {e.type || ""}</small>
+            <strong>
+              {e.type === "NOTE"
+                ? "Nota de seguimiento"
+                : e.type === "COMPLETION"
+                  ? "Confirmación de compromiso"
+                  : e.type === "ARCHIVED"
+                    ? "Tarjeta archivada"
+                    : e.type === "RESTORED"
+                      ? "Tarjeta restaurada"
+                      : changeTitle(e, history[i - 1], card.partial)}
+            </strong>
+            {e.note && <p className="whitespace-pre-wrap">{e.note}</p>}
+            <small>
+              {e.actor || "Registro local"} · {e.type || ""}
+            </small>
             <div className="row">
               <Columns3 />
               {e.column.name}
@@ -167,7 +181,8 @@ export function Timeline({ card }) {
             {e.totalHours ? (
               <div className="eventhours">
                 Complejidad · {hoursText(e.totalHours)}
-                {distribution(e.totalHours, e.people).remaining > 0 &&
+                {!e.people.some((p) => p.kind === "VIRTUAL") &&
+                  distribution(e.totalHours, e.people).remaining > 0 &&
                   " · " +
                     hoursText(
                       distribution(e.totalHours, e.people).remaining / 100,
@@ -180,7 +195,13 @@ export function Timeline({ card }) {
             {e.people.map((p) => (
               <div className="row" key={p.id}>
                 <Users />
-                {p.name} <span>· {p.date ? dateLabel(p.date, true) : "Fecha pendiente"}</span>
+                {p.name}{" "}
+                {p.kind === "VIRTUAL" && (
+                  <span className="virtual-badge">Virtual</span>
+                )}{" "}
+                <span>
+                  · {p.date ? dateLabel(p.date, true) : "Fecha pendiente"}
+                </span>
                 {e.totalHours && (
                   <b className="eventshare">{shareLabel(p, e.totalHours)}</b>
                 )}

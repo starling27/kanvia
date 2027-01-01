@@ -442,7 +442,7 @@ export function ProjectRiskPanel({ api, board }) {
                   c.assignments
                     .map(
                       (a) =>
-                        `${a.name}: ${a.dueDate || "Sin fecha"}${a.overdue ? " · Vencido" : ""}`,
+                        `${a.name}${a.kind === "VIRTUAL" ? " (Virtual · externo)" : ""}: ${a.dueDate || "Sin fecha"}${a.overdue ? " · Vencido" : ""}`,
                     )
                     .join("; ") || "Sin responsable",
               },

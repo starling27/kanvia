@@ -39,7 +39,7 @@ Usuarios, clientes, responsables, token de servicio, IA, recomendación e import
 ## Administración
 
 POST /boards recibe name, columns y lanes (nombres). Admite type (PRIMARY por defecto, o SECONDARY) y jira (código opcional de hasta 80 caracteres, normalizado a mayúsculas). columns acepta nombres o elementos {name, stageType}. stageType: OTHER, BACKLOG, IN_PROGRESS, BLOCKED, DONE. El valor por defecto OTHER evita inferir significados por la posición. JIRA relaciona por igualdad del código las tarjetas generales con los tableros secundarios, sin mover ni duplicar tarjetas.
-POST /people recibe name, color y opcionalmente weeklyHours.
+POST /people recibe name, color, kind (REAL por defecto o VIRTUAL) y opcionalmente weeklyHours. Un virtual debe omitir weeklyHours.
 POST /clients recibe name y color.
 PUT /columns/ID/wip recibe wipLimit (entero positivo o null).
 GET /alerts devuelve el historial de alertas, para ADMIN y la cuenta de servicio.

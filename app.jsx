@@ -246,7 +246,11 @@ function Actions({ close, submit = "Guardar", remove }) {
   return (
     <div className="actions row">
       {remove && (
-        <Icon label={globalThis.__KANVIA_ONLINE__ ? "Archivar" : "Eliminar"} className="danger push" onClick={remove}>
+        <Icon
+          label={globalThis.__KANVIA_ONLINE__ ? "Archivar" : "Eliminar"}
+          className="danger push"
+          onClick={remove}
+        >
           <Trash2 />
         </Icon>
       )}
@@ -478,7 +482,8 @@ function ManageLanes({ board, save, close }) {
   );
 }
 function NewBoard({ data, save, close }) {
-  const [type,setType]=state("PRIMARY"), [jira,setJira]=state("");
+  const [type, setType] = state("PRIMARY"),
+    [jira, setJira] = state("");
   const [lanes, setLanes] = state(defaultLanes);
   const [name, set] = state(""),
     [columns, change] = state(() =>
@@ -530,10 +535,26 @@ function NewBoard({ data, save, close }) {
             onChange={(e) => set(e.target.value)}
           />
         </label>
-        <BoardFields type={type} jira={jira} onJira={e=>setJira(e.target.value)} onType={e=>{
-          setType(e.target.value);
-          if(e.target.value === "SECONDARY") change(["Por iniciar","En desarrollo","Bloqueado","Terminado"].map((name,i)=>({id:uid(),name,color:i,cards:[],stageType:["BACKLOG","IN_PROGRESS","BLOCKED","DONE"][i]})));
-        }} />
+        <BoardFields
+          type={type}
+          jira={jira}
+          onJira={(e) => setJira(e.target.value)}
+          onType={(e) => {
+            setType(e.target.value);
+            if (e.target.value === "SECONDARY")
+              change(
+                ["Por iniciar", "En desarrollo", "Bloqueado", "Terminado"].map(
+                  (name, i) => ({
+                    id: uid(),
+                    name,
+                    color: i,
+                    cards: [],
+                    stageType: ["BACKLOG", "IN_PROGRESS", "BLOCKED", "DONE"][i],
+                  }),
+                ),
+              );
+          }}
+        />
         <div className="label">Columnas</div>
         <div ref={container}>
           {columns.map((c, i) => (
@@ -573,7 +594,48 @@ function NewBoard({ data, save, close }) {
             </div>
           ))}
         </div>
-        {columns.map((c,i)=><StageSelect key={c.id} label={"Significado de columna "+(i+1)} value={c.stageType || "OTHER"} onChange={e=>change(columns.map(x=>x.id===c.id?{...x,stageType:e.target.value}:x))} />)}
+        {columns.map((c, i) => (
+          <div key={c.id}>
+            <StageSelect
+              label={"Significado de columna " + (i + 1)}
+              value={c.stageType || "OTHER"}
+              onChange={(e) =>
+                change(
+                  columns.map((x) =>
+                    x.id === c.id
+                      ? {
+                          ...x,
+                          stageType: e.target.value,
+                          allowVirtualAssignees:
+                            e.target.value === "IN_PROGRESS"
+                              ? false
+                              : !!x.allowVirtualAssignees,
+                        }
+                      : x,
+                  ),
+                )
+              }
+            />
+            <label className="checkrow">
+              <input
+                type="checkbox"
+                aria-label={"Permitir virtuales en columna " + (i + 1)}
+                checked={!!c.allowVirtualAssignees}
+                disabled={c.stageType === "IN_PROGRESS"}
+                onChange={(e) =>
+                  change(
+                    columns.map((x) =>
+                      x.id === c.id
+                        ? { ...x, allowVirtualAssignees: e.target.checked }
+                        : x,
+                    ),
+                  )
+                }
+              />
+              Permitir responsables virtuales
+            </label>
+          </div>
+        ))}
         <button
           type="button"
           className="link"
@@ -600,14 +662,14 @@ function NewBoard({ data, save, close }) {
     </Dialog>
   );
 }
-function Picker({ type, list, selected, add }) {
+function Picker({ type, list, selected, add, allowCreate = true }) {
   const [q, set] = state(""),
     [open, show] = state(false);
   const available = list
     .filter((x) => !selected.includes(x.id) && findIn(x.name, q))
     .sort(byName);
   const existing = list.find((x) => fold(x.name) === fold(q));
-  const create = !!q.trim() && !existing;
+  const create = allowCreate && !!q.trim() && !existing;
   function pick(item) {
     add(item || { id: uid(), name: q.trim(), color: list.length % 8 }, !item);
     set("");
@@ -668,6 +730,9 @@ function Picker({ type, list, selected, add }) {
             <button type="button" key={x.id} onClick={() => pick(x)}>
               {type === "people" ? <Avatar p={x} /> : <Tag c={x} />}
               {type === "people" ? x.name : ""}
+              {x.kind === "VIRTUAL" && (
+                <span className="virtual-badge">Virtual</span>
+              )}
             </button>
           ))}
           {!create && !available.length && (
@@ -718,7 +783,22 @@ function CardForm({
   const split = distribution(totalHours, links);
   const people = data.people.concat(added.people),
     companies = data.clients.concat(added.clients);
+  const kindOf = (link) => byId(people, link.id)?.kind || link.kind || "REAL";
+  const virtualAssignments = links.some((l) => kindOf(l) === "VIRTUAL");
+  const targetColumn = board.columns.find((c) => c.id === column);
+  const acceptsVirtual =
+    targetColumn?.allowVirtualAssignees &&
+    targetColumn?.stageType !== "IN_PROGRESS";
   function add(type, x, isNew) {
+    if (type === "people") {
+      const kind = x.kind || "REAL";
+      if (links.length && links.some((l) => kindOf(l) !== kind))
+        return err(
+          "Retira los responsables actuales antes de cambiar entre reales y virtuales.",
+        );
+      if (kind === "VIRTUAL" && !acceptsVirtual)
+        return err("Esta columna no admite responsables virtuales.");
+    }
     if (isNew) create({ ...added, [type]: [...added[type], x] });
     if (type === "people") assign([...links, { id: x.id, date: "" }]);
     else attach([...clients, x.id]);
@@ -756,8 +836,21 @@ function CardForm({
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return err("Escribe el nombre de la tarjeta.");
-          
+
           if (split.error) return;
+          if (
+            links.some((l) => kindOf(l) === "VIRTUAL") &&
+            links.some((l) => kindOf(l) !== "VIRTUAL")
+          )
+            return err("No se pueden mezclar responsables reales y virtuales.");
+          if (
+            virtualAssignments &&
+            !acceptsVirtual &&
+            (!card || (card.columnId || col.id) === column)
+          )
+            return err(
+              "Esta columna no admite responsables virtuales. Retíralos para guardar.",
+            );
           save(
             {
               id: card?.id || uid(),
@@ -768,7 +861,11 @@ function CardForm({
               totalHours: split.total == null ? null : split.total / 100,
               links: links.map((l, i) => ({
                 ...l,
-                hours: split.parts[i] == null ? null : split.parts[i] / 100,
+                kind: kindOf(l),
+                hours:
+                  kindOf(l) === "VIRTUAL" || split.parts[i] == null
+                    ? null
+                    : split.parts[i] / 100,
               })),
               clients,
             },
@@ -805,8 +902,15 @@ function CardForm({
             />
           </label>
         </div>
-        <label>JIRA
-          <input aria-label="JIRA" maxLength={80} value={jira} onChange={e => setJira(e.target.value)} placeholder="Ej. PROY-123 (opcional)" />
+        <label>
+          JIRA
+          <input
+            aria-label="JIRA"
+            maxLength={80}
+            value={jira}
+            onChange={(e) => setJira(e.target.value)}
+            placeholder="Ej. PROY-123 (opcional)"
+          />
         </label>
         <div className="formpair cardlocation">
           <label>
@@ -872,23 +976,38 @@ function CardForm({
         />
         <div className="row allocationtitle">
           <strong>Responsables</strong>
-          {split.total > 0 && Number.isFinite(split.used) && (
-            <span
-              className={
-                split.error ? "over" : split.remaining === 0 ? "full" : ""
-              }
-              aria-live="polite"
-            >
-              {hoursText(split.used / 100)} de {hoursText(split.total / 100)} ·{" "}
-              {split.remaining === 0
-                ? "100 % asignado"
-                : split.remaining > 0
-                  ? hoursText(split.remaining / 100) + " sin asignar"
-                  : "Exceso de " + hoursText(-split.remaining / 100)}
-            </span>
-          )}
+          {!virtualAssignments &&
+            split.total > 0 &&
+            Number.isFinite(split.used) && (
+              <span
+                className={
+                  split.error ? "over" : split.remaining === 0 ? "full" : ""
+                }
+                aria-live="polite"
+              >
+                {hoursText(split.used / 100)} de {hoursText(split.total / 100)}{" "}
+                ·{" "}
+                {split.remaining === 0
+                  ? "100 % asignado"
+                  : split.remaining > 0
+                    ? hoursText(split.remaining / 100) + " sin asignar"
+                    : "Exceso de " + hoursText(-split.remaining / 100)}
+              </span>
+            )}
         </div>
-        {split.total > 0 && (
+        {virtualAssignments && (
+          <p className="notice">
+            Responsables virtuales · sin horas ni porcentaje. Define un
+            compromiso por equipo para esta etapa.
+          </p>
+        )}
+        {virtualAssignments && !acceptsVirtual && (
+          <p className="warning" role="status">
+            El destino no admite virtuales. Para mover la tarjeta tendrás que
+            confirmar que se retiren.
+          </p>
+        )}
+        {!virtualAssignments && split.total > 0 && (
           <div className="allocationbar" aria-hidden="true">
             {split.parts.map((v, i) =>
               v > 0 ? (
@@ -920,22 +1039,26 @@ function CardForm({
                 <span>{p.name}</span>
               </div>
               <div className="personinput">
-                <input
-                  aria-label={"Horas de " + p.name}
-                  className="personhours"
-                  placeholder="Horas"
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={l.hours ?? ""}
-                  onChange={(e) =>
-                    assign(
-                      links.map((x) =>
-                        x === l ? { ...l, hours: e.target.value } : x,
-                      ),
-                    )
-                  }
-                />
+                {p.kind === "VIRTUAL" ? (
+                  <span className="muted">No aplica</span>
+                ) : (
+                  <input
+                    aria-label={"Horas de " + p.name}
+                    className="personhours"
+                    placeholder="Horas"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={l.hours ?? ""}
+                    onChange={(e) =>
+                      assign(
+                        links.map((x) =>
+                          x === l ? { ...l, hours: e.target.value } : x,
+                        ),
+                      )
+                    }
+                  />
+                )}
               </div>
               <output className="share" aria-label={"Porcentaje de " + p.name}>
                 {split.total > 0 && split.parts[i] != null && (
@@ -944,7 +1067,9 @@ function CardForm({
                     style={{ background: colors[i % colors.length] }}
                   />
                 )}
-                {percentage(split.parts[i], split.total)}
+                {p.kind === "VIRTUAL"
+                  ? "No aplica"
+                  : percentage(split.parts[i], split.total)}
               </output>
               <input
                 aria-label={"Fecha de compromiso de " + p.name}
@@ -976,7 +1101,13 @@ function CardForm({
         )}
         <Picker
           type="people"
-          list={people}
+          list={people.filter(
+            (p) =>
+              !p.archivedAt &&
+              (p.kind !== "VIRTUAL" || acceptsVirtual) &&
+              (!links.length || (p.kind || "REAL") === kindOf(links[0])),
+          )}
+          allowCreate={!virtualAssignments}
           selected={links.map((x) => x.id)}
           add={(...args) => add("people", ...args)}
         />
@@ -1003,12 +1134,13 @@ function Summary({
   onPointerDown,
 }) {
   const links = card.links.slice().sort((a, b) => a.date.localeCompare(b.date));
-  const pendingLinks = links.filter(l=>!l.completedAt);
-  const date = (
-    byId(pendingLinks, person) ||
-    pendingLinks.find((l) => dueMatches(l.date, dateFilter)) ||
-    pendingLinks[0]
-  )?.date || "";
+  const pendingLinks = links.filter((l) => !l.completedAt);
+  const date =
+    (
+      byId(pendingLinks, person) ||
+      pendingLinks.find((l) => dueMatches(l.date, dateFilter)) ||
+      pendingLinks[0]
+    )?.date || "";
   const late = !!date && date < iso(),
     today = date === iso();
   const viewed = byId(links, person);
@@ -1062,12 +1194,23 @@ function Summary({
       )}
       {card.desc && <p>{card.desc}</p>}
       <Age card={card} />
+      {links.some((l) => l.kind === "VIRTUAL") && (
+        <div className="external-owners">
+          Virtual ·{" "}
+          {links
+            .filter((l) => l.kind === "VIRTUAL")
+            .map((l) => byId(data.people, l.id)?.name || "Equipo externo")
+            .join(", ")}
+        </div>
+      )}
       <div className="row between cardfoot" title={tip}>
         <span className={cx("due", today && "today", late && "late")}>
           <CalendarDays />
-          {!date ? "Fecha pendiente" : today
-            ? "Hoy"
-            : dateLabel(date, date.slice(0, 4) !== iso().slice(0, 4))}
+          {!date
+            ? "Fecha pendiente"
+            : today
+              ? "Hoy"
+              : dateLabel(date, date.slice(0, 4) !== iso().slice(0, 4))}
         </span>
         <div className="avatars row">
           {links.slice(0, 3).map((l) => (
@@ -2194,5 +2337,5 @@ function App() {
   );
 }
 export { Dialog, Icon, NewBoard, CardForm, Summary, NameForm };
-if (!globalThis.__KANVIA_ONLINE__) createRoot(document.getElementById("root")).render(<App />);
-
+if (!globalThis.__KANVIA_ONLINE__)
+  createRoot(document.getElementById("root")).render(<App />);

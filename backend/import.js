@@ -1,5 +1,6 @@
 const express = require("express");
 const { error, reconcile } = require("./application/cards");
+const { lockPolicy } = require("./application/assignment-policy");
 let legacy;
 module.exports = (prisma) => {
   const router = express.Router();
@@ -38,6 +39,7 @@ module.exports = (prisma) => {
       }
       const result = await prisma.$transaction(
         async (tx) => {
+          await lockPolicy(tx, true);
           await tx.$queryRaw`SELECT id FROM "Installation" WHERE id='main' FOR UPDATE`;
           await tx.$executeRawUnsafe(
             'LOCK TABLE "Board", "Person", "Client", "User" IN SHARE ROW EXCLUSIVE MODE',

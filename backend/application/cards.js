@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const { cardInput, versionInput, error } = require("../domain/card");
+const { lockPolicy, checkAssignments } = require("./assignment-policy");
 async function lockColumns(tx, ids) {
   for (const id of [...new Set(ids)].sort()) {
     await tx.$queryRaw`SELECT id FROM "Column" WHERE id = ${id} FOR UPDATE`;
@@ -56,6 +57,7 @@ async function event(tx, card, actorId, type) {
           people: assignments.map((a) => ({
             id: a.personId,
             name: a.person.name,
+            kind: a.person.kind,
             hours: a.hours,
             date: a.dueDate?.toISOString().slice(0, 10) || "",
           })),
@@ -95,6 +97,7 @@ async function saveCard(prisma, user, boardId, id, raw) {
     )
       throw error(400, "Fecha inválida");
   return prisma.$transaction(async (tx) => {
+    await lockPolicy(tx);
     const old = id
       ? await tx.card.findUnique({
           where: { id },
@@ -115,6 +118,7 @@ async function saveCard(prisma, user, boardId, id, raw) {
       where: { id: input.laneId, boardId, archivedAt: null },
     });
     if (!column || !lane) throw error(400, "Destino inválido");
+    await checkAssignments(tx, column, input.assignments);
     const changed = old && old.columnId !== input.columnId;
     const values = {
       name: input.name,
@@ -182,6 +186,7 @@ async function moveCard(prisma, user, id, raw) {
     .strict()
     .parse(raw);
   return prisma.$transaction(async (tx) => {
+    await lockPolicy(tx);
     const card = await tx.card.findUnique({
       where: { id },
       include: { assignments: true },
@@ -202,6 +207,14 @@ async function moveCard(prisma, user, id, raw) {
       },
     });
     if (!target) throw error(400, "Destino inválido");
+    await checkAssignments(
+      tx,
+      target,
+      input.clearAssignees && card.columnId !== target.id
+        ? []
+        : card.assignments,
+      { allowArchivedReal: true },
+    );
     if (input.laneId && input.laneId !== card.laneId) {
       writer(user);
       if (

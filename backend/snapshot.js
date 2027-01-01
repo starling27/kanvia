@@ -61,6 +61,7 @@ module.exports = (prisma) => {
                       : Number(e.data.totalHours),
                   people: e.data.people.map((p) => ({
                     ...p,
+                    kind: p.kind || "REAL",
                     hours: p.hours == null ? null : Number(p.hours),
                   })),
                   actor,
@@ -96,6 +97,7 @@ module.exports = (prisma) => {
                 ...a,
                 assignmentId: a.id,
                 id: a.personId,
+                kind: people.find((p) => p.id === a.personId)?.kind || "REAL",
                 hours: a.hours == null ? null : Number(a.hours),
                 date: a.dueDate?.toISOString().slice(0, 10) || "",
               })),

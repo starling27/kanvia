@@ -169,7 +169,7 @@ function causeFacts(card) {
   return [
     `Lleva ${card.stageDays} días en "${card.column}".`,
     card.assignees.length
-      ? `Responsable: ${card.assignees.map((a) => a.name).join(", ")}.`
+      ? `Responsable: ${card.assignees.map((a) => a.name + (a.kind === "VIRTUAL" ? " (equipo externo virtual, sin carga de desarrollo)" : "")).join(", ")}.`
       : "No tiene responsable.",
     ...card.assignees
       .filter((a) => a.overdue)

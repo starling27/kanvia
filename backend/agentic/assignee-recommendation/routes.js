@@ -20,7 +20,7 @@ module.exports = (prisma) => {
         throw error(409, "La tarjeta ya tiene responsables");
       if (!card.totalHours) throw error(400, "Defina la complejidad en horas");
       const people = await prisma.person.findMany({
-        where: { archivedAt: null },
+        where: { archivedAt: null, kind: "REAL" },
         include: {
           specialities: true,
           assignments: {

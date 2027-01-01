@@ -48,6 +48,8 @@ export function checkDistribution(total, links) {
     throw Error("Distribución inválida");
 }
 export function shareLabel(person, total) {
+  if (person.kind === "VIRTUAL")
+    return "Virtual · Horas y porcentaje: no aplica";
   return person.hours == null
     ? "Sin asignación de horas"
     : hoursText(person.hours) +
