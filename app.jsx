@@ -1128,6 +1128,8 @@ function CardForm({
 function Summary({
   card,
   data,
+  blue = false,
+  dense = false,
   person = "",
   dateFilter = "",
   onClick,
@@ -1155,7 +1157,7 @@ function Summary({
     .join("\n");
   return (
     <button
-      className="card"
+      className={cx("card", blue && "blue-card", dense && "dense-card")}
       data-card={card.id}
       onClick={onClick}
       onPointerDown={onPointerDown}
@@ -1173,10 +1175,10 @@ function Summary({
           </span>
         )}
       </div>
-      {card.jira && <strong className="cardjira">{card.jira}</strong>}
+      {card.jira && <strong className="cardjira" title={card.jira}>{card.jira}</strong>}
       <div className="row tasktitle">
-        <h3>{card.name}</h3>
-        {card.totalHours && (
+        <h3 title={dense ? card.name : undefined}>{card.name}</h3>
+        {!dense && card.totalHours && (
           <span
             className="taskhours"
             title={
@@ -1187,15 +1189,15 @@ function Summary({
           </span>
         )}
       </div>
-      {viewed && card.totalHours && (
+      {!dense && viewed && card.totalHours && (
         <div className="filteredhours">
           {shareLabel(viewed, card.totalHours)}
         </div>
       )}
-      {card.desc && <p>{card.desc}</p>}
-      <Age card={card} />
+      {!dense && card.desc && <p>{card.desc}</p>}
+      {!dense && <Age card={card} />}
       {links.some((l) => l.kind === "VIRTUAL") && (
-        <div className="external-owners">
+        <div className="external-owners" title={tip}>
           Virtual ·{" "}
           {links
             .filter((l) => l.kind === "VIRTUAL")

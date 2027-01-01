@@ -460,7 +460,7 @@ function App() {
           )}
           <div
             ref={panel}
-            className={"panel " + (compact ? "compact" : "")}
+            className={"panel compact" + (compact ? " dense" : "")}
             style={{ "--n": board.columns.length }}
           >
             {board.columns.map((c) => (
@@ -492,8 +492,8 @@ function App() {
                 </div>
               </section>
             ))}
-            {board.lanes.map((l) => (
-              <section className="band" key={l.id}>
+            {board.lanes.map((l, index) => (
+              <section className={index % 2 ? "band" : "band blue-band"} key={l.id}>
                 <div className="strip">
                   <strong className="priority row">{l.name}</strong>
                 </div>
@@ -509,6 +509,8 @@ function App() {
                         .filter((t) => t.lane === l.id && matches(t))
                         .map((t) => (
                           <Summary
+                            blue={index % 2 === 0}
+                            dense={compact}
                             key={t.id}
                             card={t}
                             data={data}

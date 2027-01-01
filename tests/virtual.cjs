@@ -70,7 +70,7 @@ async function main() {
           { name: "Pruebas", stageType: "OTHER", allowVirtualAssignees: true },
           { name: "Desarrollo", stageType: "IN_PROGRESS" },
         ],
-        lanes: ["Normal"],
+        lanes: ["Normal", "Importante", "Posterior"],
       })
     ).body;
     board.columns.sort((a, b) => a.position - b.position);
@@ -300,11 +300,42 @@ async function main() {
     await close();
     const longName = "Validación externa " + "A".repeat(135);
     const description = "Primer paso\n" + "B".repeat(240) + "\nÚltimo paso";
+    const clients = await Promise.all(["Cliente A", "Cliente B"].map(async name =>
+      (await call("/clients", "POST", { name })).body
+    ));
     await prisma.card.update({
       where: { id: card.id },
-      data: { name: longName, description },
+      data: {
+        name: longName, description, jira: "QA-123",
+        clients: { create: clients.map(client => ({ clientId: client.id })) },
+      },
     });
     await page.reload();
+    const tile = page.locator(`[data-card="${card.id}"]`);
+    await tile.waitFor();
+    const colors = () => page.locator(".band .lane:nth-child(2)").evaluateAll(
+      lanes => lanes.map(lane => getComputedStyle(lane).backgroundColor)
+    );
+    assert.deepEqual(await colors(), ["rgb(255, 255, 255)", "rgb(238, 241, 247)", "rgb(255, 255, 255)"]);
+    assert.equal(await tile.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(228, 239, 255)");
+    const normalHeight = (await tile.boundingBox()).height;
+    await page.getByRole("button", { name: "Vista compacta" }).click();
+    assert.ok((await tile.boundingBox()).height < normalHeight);
+    assert.equal(await tile.locator("h3").getAttribute("title"), longName);
+    assert.ok(await tile.locator("h3").evaluate(el => el.scrollWidth > el.clientWidth));
+    assert.equal(await tile.locator(".tag").count(), 2);
+    assert.equal(await tile.locator(".cardjira").innerText(), "QA-123");
+    assert.equal(await tile.locator(".ages, .taskhours").count(), 0);
+    assert.ok(await tile.locator(".due").isVisible());
+    await page.screenshot({ path: "work/dense-board.png" });
+    await page.getByLabel("Filtrar responsable").selectOption("__unassigned__");
+    assert.equal(await tile.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(228, 239, 255)");
+    const secondLane = board.lanes.find(lane => lane.position === 1);
+    assert.equal((await call("/admin/structure/lanes/" + board.lanes[0].id, "PATCH", { position: 1 })).status, 200);
+    assert.equal((await call("/admin/structure/lanes/" + secondLane.id, "PATCH", { position: 0 })).status, 200);
+    await page.reload();
+    await tile.waitFor();
+    assert.equal(await tile.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(255, 255, 255)");
     await page
       .getByRole("heading", { name: longName, exact: true })
       .click();

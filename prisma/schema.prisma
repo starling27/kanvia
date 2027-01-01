@@ -79,6 +79,7 @@ model Speciality {
 }
 
 model Board {
+  orderSince DateTime? @default(now())
   id         String    @id @default(uuid())
   name       String
   type       String    @default("PRIMARY")

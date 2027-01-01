@@ -33,6 +33,49 @@
 .online .panel.compact {
   --w: 190px;
 }
+.online .blue-band .strip,
+.online .panel .blue-band .lane:not(.dropping) {
+  background: white;
+}
+.card.blue-card {
+  background: #e4efff;
+  border-color: #c5daf9;
+}
+.blue-card .handle,
+.blue-card .ages,
+.blue-card .due:not(.late):not(.today) {
+  color: #465a78;
+}
+.online .panel.dense .lane {min-height: 58px}
+.online .panel.dense .cards {gap: 5px}
+.online .panel.dense .card,
+.card.dense-card.ghost {padding: 5px 7px}
+.online .panel.dense .card h3,
+.dense-card.ghost h3 {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  margin: 2px 0;
+}
+.dense-card .cardjira,
+.dense-card .external-owners,
+.dense-card .tag {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  padding-block: 0;
+}
+.dense-card .tags {flex-wrap: nowrap; gap: 3px}
+.dense-card .tags small {flex: none}
+.dense-card .handle {height: 20px; flex: none}
+.dense-card .cardfoot {gap: 3px; flex-wrap: wrap}
+.dense-card .due {font-size: 11px; gap: 3px; padding: 1px 3px}
+.dense-card .avatar {width: 19px; height: 19px; font-size: 9px}
+.dense-card .avatars {padding-left: 0}
+.dense-card .cardtop:not(:has(.tag, .handle)) {display: none}
 .online .overloaded {
   outline: 2px solid #dc4256;
   background: #fff0f0;

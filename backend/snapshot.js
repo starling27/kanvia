@@ -8,6 +8,7 @@ module.exports = (prisma) => {
           async (tx) =>
             Promise.all([
               tx.board.findMany({
+                orderBy: require("./domain/board-order"),
                 where: { archivedAt: null },
                 include: {
                   columns: {

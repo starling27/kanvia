@@ -168,7 +168,7 @@ app.get("/api/boards", async (req, res, next) => {
           },
         },
       },
-      orderBy: { name: "asc" },
+      orderBy: require("./domain/board-order"),
     });
     res.json(boards);
   } catch (error) {

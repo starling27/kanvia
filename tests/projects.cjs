@@ -137,6 +137,9 @@ async function main() {
       return r.body;
     };
     const pending = await create("Pendiente técnica", 30, 0, false);
+    const ordered = (await call("/boards")).body;
+    assert.deepEqual(ordered.map(b => b.id), [primary.body.id, board.id]);
+    assert.ok(ordered.every(b => b.orderSince));
     const active = await create("Trabajo técnico", 50, 1, true);
     const blocked = await create("Dependencia externa", 10, 2, false);
     const done = await create("Cierre técnico", 10, 3, true);
@@ -158,6 +161,11 @@ async function main() {
     await page
       .getByRole("heading", { name: "Trabajo técnico", exact: true })
       .waitFor();
+    await page.getByRole("button", { name: "Vista compacta" }).click();
+    const activeTile = page.locator(`[data-card="${active.id}"]`);
+    assert.ok(await activeTile.locator(".due.late").isVisible());
+    assert.ok(await activeTile.locator(".avatar").isVisible());
+    await page.getByRole("button", { name: "Vista normal" }).click();
     await page
       .getByLabel("Filtrar responsable", { exact: true })
       .selectOption("__unassigned__");
