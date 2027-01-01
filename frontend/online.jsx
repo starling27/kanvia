@@ -939,6 +939,12 @@ function Detail({
     [column, setColumn] = useState(card.columnId);
   return (
     <Dialog wide title={card.name} close={close}>
+      {card.desc?.trim() && (
+        <section className="card-description" aria-label="Descripción">
+          <h3>Descripción</h3>
+          <p>{card.desc}</p>
+        </section>
+      )}
       <div className="row tabs">
         <button className="btn" onClick={() => setTab("history")}>
           Historial
@@ -953,7 +959,7 @@ function Detail({
         )}
       </div>
       {tab === "history" ? (
-        <Timeline card={card} />
+        <Timeline card={card} showName={false} />
       ) : (
         <div>
           {card.notes.map((n) => (

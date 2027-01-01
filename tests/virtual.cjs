@@ -298,9 +298,22 @@ async function main() {
       null,
     );
     await close();
+    const longName = "Validación externa " + "A".repeat(135);
+    const description = "Primer paso\n" + "B".repeat(240) + "\nÚltimo paso";
+    await prisma.card.update({
+      where: { id: card.id },
+      data: { name: longName, description },
+    });
+    await page.reload();
     await page
-      .getByRole("heading", { name: "Validación externa", exact: true })
+      .getByRole("heading", { name: longName, exact: true })
       .click();
+    const detail = page.getByRole("dialog");
+    assert.equal(await detail.getByRole("heading", { name: longName, exact: true }).count(), 1);
+    assert.equal(await detail.locator(".card-description p").innerText(), description);
+    await detail.getByRole("button", { name: "Notas", exact: true }).click();
+    assert.equal(await detail.locator(".card-description p").innerText(), description);
+    await detail.getByRole("button", { name: "Historial", exact: true }).click();
     fs.mkdirSync("work", { recursive: true });
     await page.screenshot({ path: "work/virtual-history.png" });
     await page.setViewportSize({ width: 390, height: 844 });

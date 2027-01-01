@@ -92,12 +92,12 @@ function changeTitle(e, prev, partial) {
     fields.push("Redistribución de horas");
   return fields.join(" · ");
 }
-export function Timeline({ card }) {
+export function Timeline({ card, showName = true }) {
   const { age, current, totals } = durations(card),
     history = card.history;
   return (
     <section className="timeline">
-      <h3>{card.name}</h3>
+      {showName && <h3>{card.name}</h3>}
       <div className="timemeta">
         {card.partial ? "Seguimiento desde el " : "Creada el "}
         {date(history[0].at, true)}
