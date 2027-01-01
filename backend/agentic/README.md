@@ -45,3 +45,4 @@ Común a todos (`shared/`): cada llamada reserva cupo antes de hacerse, no hay r
 OLLAMA_TIMEOUT_MS define el plazo local por llamada (120000 ms por defecto, máximo 300000). La generación recibe options.num_predict para respetar el máximo de tokens autorizado. Ollama conserva la reserva atómica de llamadas, el gate y la respuesta determinista cuando no está disponible. No necesita claves de OpenAI ni de Google.
 
 Referencias: [proveedor Ollama en AI SDK](https://ai-sdk.dev/providers/community-providers/ollama) y [API nativa de Ollama](https://docs.ollama.com/api/chat).
+\nLos textos del modelo se muestran como Markdown (tablas, listas y negritas), sin HTML, imágenes ni enlaces activos.\n

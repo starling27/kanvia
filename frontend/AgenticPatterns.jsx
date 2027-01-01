@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Dialog } from "../app";
 import { DataTable } from "./DataTable";
 import { stageLabels } from "./BoardFields";
@@ -31,6 +33,28 @@ function Status({ loading, failure }) {
   );
 }
 
+// El texto del modelo puede arrastrar lo que otros escribieron en las notas: se dibuja el
+// Markdown sin HTML, sin imágenes y sin enlaces que se puedan abrir.
+const answerParts = {
+  a: ({ children }) => <>{children}</>,
+  img: () => null,
+  table: ({ node, ...props }) => (
+    <div className="answer-table">
+      <table {...props} />
+    </div>
+  ),
+};
+
+function Answer({ text, className = "" }) {
+  return (
+    <div className={"answer " + className}>
+      <Markdown remarkPlugins={[remarkGfm]} components={answerParts}>
+        {text}
+      </Markdown>
+    </div>
+  );
+}
+
 function Explanation({ result, loading, execute }) {
   return (
     <div className="sectiongap">
@@ -38,9 +62,7 @@ function Explanation({ result, loading, execute }) {
       {result.explanation && (
         <>
           <h3>Explicación de la IA</h3>
-          <p className="whitespace-pre-wrap analysis-text">
-            {result.explanation}
-          </p>
+          <Answer className="analysis-text" text={result.explanation} />
         </>
       )}
       <button
@@ -81,7 +103,7 @@ function Trace({ steps }) {
                 <code>{t.output}</code>
               </div>
             ))}
-            {s.text && <p className="whitespace-pre-wrap">{s.text}</p>}
+            {s.text && <Answer text={s.text} />}
           </li>
         ))}
       </ol>
@@ -187,7 +209,7 @@ export function QuestionPanel({ api }) {
         <div className="agent-result">
           {result.aiNote && <p role="status">{result.aiNote}</p>}
           {result.explanation && (
-            <p className="notice whitespace-pre-wrap">{result.explanation}</p>
+            <Answer className="notice" text={result.explanation} />
           )}
           {!!result.evidence.length && (
             <CardList label="Tarjetas consultadas" cards={result.evidence} />
@@ -231,7 +253,7 @@ export function DiagnosisPanel({ api, card }) {
               <Trail diagnosis={d} path={result.path} />
               <section>
                 <h3>Explicación del agente</h3>
-                <p className="whitespace-pre-wrap">{d.explicacion}</p>
+                <Answer text={d.explicacion} />
               </section>
             </>
           )}

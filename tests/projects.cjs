@@ -411,6 +411,48 @@ async function main() {
     await patterns.getByText(/Ver cómo lo hizo: 2 pasos/).click();
     await patterns.getByText("buscar_tarjetas", { exact: true }).waitFor();
     await page.screenshot({ path: "work/patterns-ask.png" });
+    // La respuesta llega en Markdown: se dibuja, y nada de lo que traiga se ejecuta.
+    await prisma.aiBudget.update({
+      where: { id: "main" },
+      data: { remainingCalls: 5 },
+    });
+    script.push(
+      ["buscar_tarjetas", { significado: "bloqueada" }],
+      [
+        "Hay **una** bloqueada:",
+        "",
+        "| Tarjeta | Estado | Horas pendientes | Responsable de la tarea |",
+        "| :--- | :---: | ---: | :--- |",
+        "| Dependencia externa | bloqueada | 12 | Desarrollador |",
+        "",
+        "- [ver más](https://ejemplo.invalid/x)",
+        "- ![pixel](https://ejemplo.invalid/p.png)",
+        "",
+        '<img src=x onerror="window.inyectado=1">',
+      ].join("\n"),
+    );
+    await patterns
+      .getByRole("button", { name: "Preguntar", exact: true })
+      .click();
+    const answer = patterns.locator(".answer.notice");
+    await answer.getByRole("table").waitFor();
+    assert.equal(await answer.getByRole("cell").count(), 4);
+    assert.equal(await answer.locator("strong").innerText(), "una");
+    assert.equal(await answer.locator("a, img").count(), 0);
+    assert.match(await answer.innerText(), /ver más/);
+    assert.equal(await page.evaluate(() => window.inyectado), undefined);
+    await page.screenshot({ path: "work/patterns-markdown.png" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await patterns.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    );
+    await page.screenshot({ path: "work/patterns-markdown-mobile.png" });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    // El resto del recorrido parte del cupo que había antes de esta consulta.
+    await prisma.aiBudget.update({
+      where: { id: "main" },
+      data: { remainingCalls: 3 },
+    });
     await patterns
       .getByRole("button", { name: "Tarjeta detenida", exact: true })
       .click();

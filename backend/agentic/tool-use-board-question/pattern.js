@@ -153,8 +153,8 @@ const askBoard =
           aiNote: problem + " No se muestra su respuesta.",
           evidence,
         }
-      : // La pantalla muestra texto plano: se quitan las marcas de formato.
-        { explanation: text.replace(/\*\*|\\(?=_)/g, ""), evidence };
+      : // Va en Markdown tal como lo escribió el modelo: la pantalla lo dibuja.
+        { explanation: text, evidence };
   };
 
 module.exports = {

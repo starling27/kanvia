@@ -12,6 +12,12 @@ test("el gate acepta un informe verificable", () => {
   assert.equal(reportGate(good, report, risk), undefined);
 });
 
+test("el gate entiende el nivel escrito con negritas de Markdown", () => {
+  for (const line of ["**Riesgo**: alto", "**Riesgo:** alto", "Riesgo: **alto**"])
+    assert.equal(reportGate(line + ". Avance 10%. [k1]", report, risk), undefined);
+  assert.match(reportGate("**Riesgo**: bajo", report, risk), /Riesgo: alto/);
+});
+
 test("el gate dice exactamente qué está mal", () => {
   const feedback = reportGate(
     "Riesgo: bajo. Avance 80%. Ver [inventada].",

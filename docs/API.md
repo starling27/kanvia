@@ -76,3 +76,4 @@ POST /cards/ID/diagnose, solo administración. Investiga por qué está detenida
 ## Errores
 
 400 indica datos inválidos. 401 requiere autenticación. 403 deniega permisos. 404 indica recurso no disponible. 409 informa un conflicto de versión o de estado. 500 informa un fallo interno. Las respuestas incluyen error como texto. Nunca reintentar escrituras ciegamente.
+\nLos campos explanation y explicacion de los patrones pueden traer Markdown.\n

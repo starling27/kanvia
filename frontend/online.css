@@ -299,3 +299,22 @@ dialog {
 .trail blockquote { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
  .virtual-badge { display: inline-block; margin-left: .5rem; padding: .1rem .45rem; border-radius: .4rem; background: #ede9fe; color: #5b21b6; font-size: .75rem; font-weight: 600; }
  .external-owners { padding: .25rem 0; color: #5b21b6; font-size: .78rem; overflow-wrap: anywhere; }
+
+/* Respuestas de la IA en Markdown. */
+.answer { min-width: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.answer > :first-child { margin-top: 0; }
+.answer > :last-child { margin-bottom: 0; }
+.answer p, .answer ul, .answer ol, .answer pre, .answer blockquote, .answer-table { margin: 0 0 12px; }
+/* Los saltos de línea sueltos del modelo se respetan. */
+.answer p { white-space: pre-line; }
+.answer ul { list-style: disc; padding-left: 22px; }
+.answer ol { list-style: decimal; padding-left: 22px; }
+.answer li { margin: 4px 0; }
+.online dialog .answer h1, .online dialog .answer h2, .online dialog .answer h3, .online dialog .answer h4 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; }
+.answer code { font-size: 13px; }
+.answer pre { overflow-x: auto; }
+.answer-table { overflow-x: auto; }
+.answer table { border-collapse: collapse; font-size: 14px; background: #fff; }
+.answer th, .answer td { padding: 7px 14px; border: 1px solid var(--line); overflow-wrap: normal; }
+.answer th { font-weight: 600; background: #f5f6fb; }
+.answer th:not([style]) { text-align: left; }

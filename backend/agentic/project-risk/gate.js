@@ -30,7 +30,7 @@ function reportGate(text, report, risk) {
     );
 
   const levels = [
-    ...text.matchAll(/riesgo\s*:\s*\**\s*(alto|medio|bajo|indeterminado)/gi),
+    ...text.matchAll(/riesgo\s*\**\s*:\s*\**\s*(alto|medio|bajo|indeterminado)/gi),
   ].map((m) => m[1].toLowerCase());
   if (!levels.length || levels.some((level) => level !== risk.level))
     problems.push(
