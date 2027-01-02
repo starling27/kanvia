@@ -1,5 +1,6 @@
 // Proveedor y modelo según la configuración de Administración. Las claves solo viven en el servidor.
 const providers = {
+  groq: { env: "GROQ_API_KEY", module: "@ai-sdk/groq", name: "groq" },
   openai: { env: "OPENAI_API_KEY", module: "@ai-sdk/openai", name: "openai" },
   google: {
     env: "GOOGLE_GENERATIVE_AI_API_KEY",

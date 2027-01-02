@@ -1,4 +1,5 @@
 const express = require("express");
+const { providers } = require("./agentic/shared/model");
 const argon2 = require("argon2");
 const { z } = require("zod");
 const { boardType, stageType, jira } = require("./domain/board");
@@ -423,7 +424,7 @@ module.exports = (prisma) => {
       const data = z
         .object({
           enabled: z.boolean(),
-          provider: z.enum(["openai", "google", "ollama"]),
+          provider: z.enum(Object.keys(providers)),
           model: label,
           remainingCalls: z.number().int().min(0).max(1000),
           maxOutputTokens: z.number().int().min(64).max(2000),

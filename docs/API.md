@@ -57,7 +57,7 @@ GET /archive consulta registros archivados.
 POST /assignments/ID/complete recibe completed.
 GET /import informa available. POST /import recibe la copia JSON de Kanvia 1.x. El servidor rechaza la operación si hay datos.
 POST /service-token genera y reemplaza el token de Automatización y devuelve token una sola vez. DELETE /service-token lo revoca.
-GET y PUT /ai consultan y guardan enabled, provider (openai, google u ollama), model, remainingCalls y maxOutputTokens. Ollama usa la dirección OLLAMA_BASE_URL del backend y no requiere API key. La configuración se comparte en la base, mientras que la disponibilidad del proveedor depende del servidor que atiende la solicitud.
+GET y PUT /ai consultan y guardan enabled, provider (openai, google, groq u ollama), model, remainingCalls y maxOutputTokens. Groq requiere GROQ_API_KEY en el servidor y el identificador del modelo en model. En el laboratorio se usa LAB_MODEL=groq:llama-3.3-70b-versatile. Ollama usa OLLAMA_BASE_URL. La configuración se comparte en la base y cada servidor necesita sus propias credenciales.
 
 ## Patrones agénticos
 

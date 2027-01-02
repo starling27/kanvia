@@ -5,6 +5,47 @@ const { once } = require("node:events");
 const { isConfigured, modelTimeout } = require("./model");
 const { explain } = require("./run");
 
+test("Groq usa la clave del servidor y reserva una llamada por consulta", async (t) => {
+  const key = process.env.GROQ_API_KEY;
+  const originalFetch = global.fetch;
+  t.after(() => {
+    if (key === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = key;
+    global.fetch = originalFetch;
+  });
+  const budget = {
+    enabled: true, provider: "groq", model: "llama-3.3-70b-versatile",
+    remainingCalls: 1, maxOutputTokens: 128,
+  };
+  const prisma = { aiBudget: {
+    findUniqueOrThrow: async () => budget,
+    updateMany: async () => {
+      budget.remainingCalls--;
+      return { count: 1 };
+    },
+  } };
+  const query = () => explain(prisma, async run => ({
+    explanation: await run.call("Responde en español", "Prueba"),
+  }));
+  delete process.env.GROQ_API_KEY;
+  assert.equal((await query()).aiUsed, false);
+  assert.equal(budget.remainingCalls, 1);
+  process.env.GROQ_API_KEY = "test-only";
+  let sent;
+  global.fetch = async (url, options) => {
+    sent = new Request(url, options);
+    return Response.json({
+      model: budget.model,
+      choices: [{ index: 0, message: { role: "assistant", content: "Respuesta" }, finish_reason: "stop" }],
+    });
+  };
+  assert.equal((await query()).explanation, "Respuesta");
+  assert.equal(sent.url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(sent.headers.get("authorization"), "Bearer test-only");
+  assert.equal((await sent.json()).model, budget.model);
+  assert.equal(budget.remainingCalls, 0);
+});
+
 test("Ollama usa el SDK, reserva cupo y conserva las reglas si falla", async (t) => {
   const keys = [
     "OLLAMA_BASE_URL",
